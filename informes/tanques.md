@@ -56,8 +56,21 @@ Lectura:
 
 Mapa de diferències: `/mnt/project-files/tanques/diferencia_4oct_platja_aro.png`.
 
+## Sensibilitat
+Aquí «fora de les parcel·les» vol dir fora dels recintes que tanquen les tanques, comptant també els forats de les
+portes. Per això els números no coincideixen exactament amb els de la taula de dalt.
+
+| variant | >15 cm dins parcel·les | >15 cm fora | carrers que pugen ≥10 cm | carrers que baixen ≥10 cm | soterranis |
+|---|---|---|---|---|---|
+| sense tanques | 18,3 ha | 131,9 ha | | | 403 |
+| totes, 1 m | 23,0 ha | 138,4 ha | 10,5 ha | 1,4 ha | 440 |
+| totes, 0,3 m | 21,8 ha | 137,9 ha | 4,7 ha | 1,1 ha | 437 |
+| només façanes, 1 m | 20,6 ha | 137,8 ha | 10,6 ha | 1,1 ha | 405 |
+
+L'efecte als carrers ve sobretot de les tanques de façana. Les mitgeres afegeixen sobretot aigua dins les parcel·les i
+als soterranis. Amb un sòcol de 0,3 m, l'efecte als carrers es queda en menys de la meitat.
+
 ## Següents passos
-1. Provar `--tanques-alcada 0.3` i `0.5`, i només façanes, per veure com hi és de sensible.
-2. Fer-ho amb tota la conca de la Ridaura, perquè hi entri el riu, i comparar-ho amb les intervencions i la premsa
+1. Fer-ho amb tota la conca de la Ridaura, perquè hi entri el riu, i comparar-ho amb les intervencions i la premsa
    del 4/10 (quins carrers s'hi van inundar).
-3. Validar les tanques amb el LiDAR de l'ICGC, des del Mac.
+2. Validar les tanques amb el LiDAR de l'ICGC, des del Mac.
