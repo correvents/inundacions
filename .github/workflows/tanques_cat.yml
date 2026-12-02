@@ -1,0 +1,116 @@
+name: Tanques de parcel·la de Catalunya
+
+# Estima les tanques i murs de parcel·la (límits de parcel·les urbanes del Cadastre, sense els trams d'edifici, amb les
+# portes als portals) de cada municipi i els desa a la Release `tanques-cat` (tanques_MMMMM.json.gz, UTM 31N).
+# Els que ja hi són no es tornen a fer (entrada «refes» per forçar-ho). Índex: data/catalunya/tanques/municipis.json.
+
+on:
+  workflow_dispatch:
+    inputs:
+      municipis:
+        description: "Codis del Cadastre separats per comes (buit = tots)"
+        default: ""
+      refes:
+        description: "Torna a fer també els que ja hi són (si/no)"
+        default: "no"
+      osm:
+        description: "Caixa lon/lat per baixar murs i tanques d'OSM i validar (buit = no), p. ex. 3.02 41.80 3.09 41.84"
+        default: ""
+  push:
+    branches: [claude/project-thread-3rh2ip]
+    paths: [scripts/tanques.py, .github/workflows/tanques_cat.yml]
+
+permissions:
+  contents: write
+
+env:
+  ETIQUETA: tanques-cat
+  LOTS: 16
+  # en un push de prova a la branca: només Platja d'Aro i veïns, i validació amb OSM
+  MUNICIPIS: ${{ github.event_name == 'push' && '17053,17192,17038' || inputs.municipis }}
+  OSM: ${{ github.event_name == 'push' && '3.00 41.80 3.09 41.85' || inputs.osm }}
+
+jobs:
+  prepara:
+    runs-on: ubuntu-latest
+    outputs:
+      matriu: ${{ steps.m.outputs.matriu }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: |
+          n=$LOTS; [ -n "$MUNICIPIS" ] && n=1
+          echo "matriu=$(python3 -c "import json;print(json.dumps({'lot':list(range($n))}))")" >> "$GITHUB_OUTPUT"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$ETIQUETA" -R "${{ github.repository }}" >/dev/null 2>&1 || \
+          gh release create "$ETIQUETA" -R "${{ github.repository }}" --target main --title "Tanques de parcel·la de Catalunya per municipi" \
+            --notes "Tanques i murs de parcel·la estimats amb el Cadastre (INSPIRE CadastralParcels, Addresses i Buildings, Dirección General del Catastro): límits de parcel·les urbanes edificades sense els trams d'edifici, separats en façana i mitgera, amb una obertura a cada portal. tanques_MMMMM.json.gz en EPSG:25831. Fet amb scripts/tanques.py."
+
+  baixa:
+    needs: prepara
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJson(needs.prepara.outputs.matriu) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests numpy rasterio pyproj shapely pillow lxml
+      - name: Lot ${{ matrix.lot }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/tanques_cat
+          n=$LOTS; [ -n "$MUNICIPIS" ] && n=1
+          [ "${{ inputs.refes || 'no' }}" = "si" ] || [ "${{ github.event_name }}" = "push" ] || \
+            gh api "repos/${{ github.repository }}/releases/tags/$ETIQUETA" --paginate -q '.assets[].name' > /tmp/ja.txt 2>/dev/null || true
+          M=""; [ -n "$MUNICIPIS" ] && M="--municipis $MUNICIPIS"
+          python3 scripts/tanques.py baixa --lot ${{ matrix.lot }} --lots $n $M --salta /tmp/ja.txt
+          ls /tmp/tanques_cat/tanques_*.json.gz >/dev/null 2>&1 && \
+            gh release upload "$ETIQUETA" /tmp/tanques_cat/tanques_*.json.gz -R "${{ github.repository }}" --clobber || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: index-${{ matrix.lot }}
+          path: /tmp/tanques_cat/*_${{ matrix.lot }}.*
+          if-no-files-found: ignore
+
+  desa:
+    needs: baixa
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: index-*
+          merge-multiple: true
+          path: /tmp/idx
+      - run: pip install numpy lxml requests pyproj shapely pillow rasterio
+      - name: Desa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/tanques.py index /tmp/idx/index_*.json
+          f=$(cat /tmp/idx/fallats_*.txt 2>/dev/null | tr -s ' \n' ' ')
+          echo "### Tanques: municipis fallats: ${f:-cap}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$OSM" ]; then
+            python3 scripts/tanques.py osm --caixa $OSM --sortida data/catalunya/tanques/osm_prova.json || true
+            mkdir -p /tmp/t; for c in $(echo "${MUNICIPIS:-17053}" | tr ',' ' '); do
+              curl -sfL -o /tmp/t/tanques_$c.json.gz "https://github.com/${{ github.repository }}/releases/download/$ETIQUETA/tanques_$c.json.gz" || true; done
+            ls /tmp/t/*.gz >/dev/null 2>&1 && python3 scripts/tanques.py valida --tanques /tmp/t/*.gz --osm data/catalunya/tanques/osm_prova.json \
+              --sortida data/catalunya/tanques/valida_osm.json | tee -a "$GITHUB_STEP_SUMMARY" || true
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/catalunya/tanques
+          git diff --cached --quiet && exit 0
+          git commit -m "Tanques de parcel·la: índex de municipis [skip ci]"
+          for i in 1 2 3 4; do git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && exit 0; sleep $((i*5)); done; exit 1

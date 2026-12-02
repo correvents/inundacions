@@ -30,6 +30,9 @@ Opcions activables (per provar amb episodis quines ajuden):
   --edificis-diposit  els edificis són dipòsits: l'aigua hi entra per portals i rampes de garatge (abocador) i omple
                       soterranis i plantes baixes (scripts/diposit.py); surt edificis_diposit.json i el volum retingut.
   --velocitat         velocitat màxima de l'aigua i classe de perill AIDR H1-H6 (calat, velocitat, calat × velocitat).
+  --tanques           tanques i murs de parcel·la (scripts/tanques.py, estimats amb el Cadastre) com a barreres d'alçada
+                      --tanques-alcada: l'aigua no travessa els jardins i va pel carrer, excepte per les portes o si
+                      passa per sobre (scripts/tanques_2d.py).
 
 Ús:  python3 scripts/simula_2d.py --config config/ridaura.json --mdt /tmp/relleu/mdt.tif \\
          --radar data/ridaura/episodis/2026-10-03_radar.json --episodi data/ridaura/episodis/2026-10-04.json"""
@@ -268,6 +271,10 @@ def main():
                     "rampes i omple soterranis i plantes baixes (diposit.py). Cal --edificis")
     ap.add_argument("--diposits", help="dipòsits precalculats (diposit.py: diposits.json.gz o Release diposits-cat); sense, es calculen de --edificis")
     ap.add_argument("--velocitat", action="store_true", help="OPCIÓ: calcula i desa la velocitat màxima de l'aigua i el perill AIDR H1-H6")
+    ap.add_argument("--tanques", nargs="*", help="OPCIÓ: tanques i murs de parcel·la com a barreres (tanques_MMMMM.json.gz de tanques.py); "
+                    "sense fitxers, es baixen de la Release tanques-cat els municipis del domini")
+    ap.add_argument("--tanques-alcada", type=float, default=1.0, help="alçada útil de les tanques (m): per sobre, l'aigua hi passa")
+    ap.add_argument("--tanques-tipus", choices=["totes", "facana", "mitgera"], default="totes", help="quins trams de tanca es fan servir")
     a = ap.parse_args()
     cfg = json.loads(Path(a.config).read_text())
     rad = json.loads(Path(a.radar).read_text())
@@ -368,6 +375,16 @@ def main():
         import passos_2d as P2
         t_pas, info_pas, resum_pas = P2.prepara(a.passos, a.obertura, tr, nf, nc, crs, z, mar, psx, psy)
         qmax_pas, vol_pas = np.zeros(len(t_pas)), np.zeros(len(t_pas))
+    tq = None
+    if a.tanques is not None:
+        sys.path.insert(0, str(Path(__file__).parent))
+        import tanques_2d as TQ
+        ft = a.tanques or TQ.fitxers_domini(tr, nf, nc, dx)
+        if not ft:
+            sys.exit("--tanques: cap fitxer de tanques per al domini")
+        tipus = {"totes": (0, 1), "facana": (0,), "mitgera": (1,)}[a.tanques_tipus]
+        psx, psy, ptx, pty, cx_t, cy_t, tq = TQ.prepara(ft, tr, nf, nc, dx, z, ~mar, psx, psy, a.tanques_alcada, tipus)
+        qxt, qyt = np.zeros((nf, nc)), np.zeros((nf, nc))
     # clavegueram: l'aigua que entra pels embornals surt a la riera més propera (data/<conca>/rieretes.geojson, relleu.py)
     desti_clav = None
     fr = Path("data") / cfg["conca"] / "rieretes.geojson"
@@ -487,6 +504,8 @@ def main():
         if dip is not None:                                       # entrada i sortida d'aigua dels edificis
             dip.pas(z, h, phi, dx, dt, t_seg / 60)
         pas_temps(z, h, qx, qy, n, dx, dt, actiu, psx, psy, phi)
+        if tq is not None:                                        # part tancada de les cares: només per sobre la tanca
+            TQ.pas_cresta(z, h, qxt, qyt, n, dx, dt, actiu, ptx, pty, cx_t, cy_t, phi)
         if t_pas is not None and len(t_pas):                      # conductes dels passos sota vies
             P2.transfereix(t_pas, z, h, phi, dx, dt, qmax_pas, vol_pas)
         if a.velocitat:
@@ -599,7 +618,7 @@ def main():
                                                     "sol_referencia": a.sol_referencia},
                       "pluja": "radar OPERA corregit cada hora amb el pluviòmetre de l'ACA" if ep else "radar OPERA sense corregir", "esquema": "inercial local (Bates et al. 2010)"},
         "llegenda_calat_m": [0.05, 0.15, 0.3, 0.6, 1.2],
-        "opcions": {"edificis_diposit": dip is not None, "velocitat": bool(a.velocitat)},
+        "opcions": {"edificis_diposit": dip is not None, "velocitat": bool(a.velocitat), "tanques": tq},
         "velocitat": vel_info, "diposit": dip_info,
         "balanc_hm3": {**{k: round(v / 1e6, 3) for k, v in bal.items()}, "retingut_llindar": round((bal["pluja"] - bal["neta"]) / 1e6, 3),
                        "queda_al_final": round(float((h * phi)[~mar].sum()) * dx * dx / 1e6, 3),
