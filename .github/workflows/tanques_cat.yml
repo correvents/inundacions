@@ -26,9 +26,10 @@ permissions:
 env:
   ETIQUETA: tanques-cat
   LOTS: 16
-  # en un push de prova a la branca: només Platja d'Aro i veïns, i validació amb OSM
-  MUNICIPIS: ${{ github.event_name == 'push' && '17053,17192,17038' || inputs.municipis }}
+  # en un push a la branca: tot Catalunya i validació amb OSM a Platja d'Aro
+  MUNICIPIS: ${{ github.event_name == 'push' && '' || inputs.municipis }}
   OSM: ${{ github.event_name == 'push' && '3.00 41.80 3.09 41.85' || inputs.osm }}
+  VALIDA: "17053,17192,17038"
 
 jobs:
   prepara:
@@ -69,7 +70,7 @@ jobs:
         run: |
           mkdir -p /tmp/tanques_cat
           n=$LOTS; [ -n "$MUNICIPIS" ] && n=1
-          [ "${{ inputs.refes || 'no' }}" = "si" ] || [ "${{ github.event_name }}" = "push" ] || \
+          [ "${{ inputs.refes || 'no' }}" = "si" ] || \
             gh api "repos/${{ github.repository }}/releases/tags/$ETIQUETA" --paginate -q '.assets[].name' > /tmp/ja.txt 2>/dev/null || true
           M=""; [ -n "$MUNICIPIS" ] && M="--municipis $MUNICIPIS"
           python3 scripts/tanques.py baixa --lot ${{ matrix.lot }} --lots $n $M --salta /tmp/ja.txt
@@ -103,7 +104,7 @@ jobs:
           echo "### Tanques: municipis fallats: ${f:-cap}" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$OSM" ]; then
             python3 scripts/tanques.py osm --caixa $OSM --sortida data/catalunya/tanques/osm_prova.json || true
-            mkdir -p /tmp/t; for c in $(echo "${MUNICIPIS:-17053}" | tr ',' ' '); do
+            mkdir -p /tmp/t; for c in $(echo "${MUNICIPIS:-$VALIDA}" | tr ',' ' '); do
               curl -sfL -o /tmp/t/tanques_$c.json.gz "https://github.com/${{ github.repository }}/releases/download/$ETIQUETA/tanques_$c.json.gz" || true; done
             ls /tmp/t/*.gz >/dev/null 2>&1 && python3 scripts/tanques.py valida --tanques /tmp/t/*.gz --osm data/catalunya/tanques/osm_prova.json \
               --sortida data/catalunya/tanques/valida_osm.json | tee -a "$GITHUB_STEP_SUMMARY" || true
