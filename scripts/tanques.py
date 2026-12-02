@@ -13,6 +13,8 @@ hi ha la porta. No hi ha cap inventari de tanques; aquí se'n fa una estimació 
     --porta m al tram de façana més proper (a menys de --porta-dist m). Les parcel·les edificades amb façana i sense cap
     portal a prop reben una porta al mig del seu tram de façana més llarg.
   - Edificis: Release cadastre-cat (cadastre_cat.py).
+  - Rieres: on una riera o riu amb conca ≥ --riera-km2 (rieretes de mdt_cat.py) travessa una tanca, s'hi deixa un pas de
+    6 m (hi ha d'haver un pont o una obra de pas); si no, una tanca de parcel·la podria fer de presa a la sim.
 Hipòtesi: l'alçada útil de la tanca (el sòcol d'obra que fa de barrera) no es coneix; la posa la sim (--tanques-alcada).
 
 Sortida: /tmp/tanques_cat/tanques_MMMMM.json.gz {"crs":"EPSG:25831","camps":["tipus","coords"],"tipus":["façana","mitgera"],
@@ -120,7 +122,31 @@ def urbana(ref):
     return len(ref) >= 14 and ref[:7].isdigit()
 
 
-def calcula(parc, pts, parts, porta=4.0, porta_dist=6.0, tros_min=1.0):
+def rieres(bbox, km2=0.5):
+    """Rieres i rius (data/catalunya/relleu/cNNN/rieretes.json, mdt_cat.py) amb conca ≥ km2, en UTM 31N, dins la caixa UTM."""
+    from pyproj import Transformer
+    from shapely.geometry import shape, box, LineString
+    a_ll = Transformer.from_crs(25831, 4326, always_xy=True); a_utm = Transformer.from_crs(4326, 25831, always_xy=True)
+    w, s_ = a_ll.transform(bbox[0], bbox[1]); e, n = a_ll.transform(bbox[2], bbox[3])
+    cx = box(w - 0.01, s_ - 0.01, e + 0.01, n + 0.01)
+    out = []
+    for f in json.loads(Path("data/catalunya/conques/conques_100km2.geojson").read_text())["features"]:
+        if not shape(f["geometry"]).intersects(cx):
+            continue
+        fr = Path(f"data/catalunya/relleu/c{f['properties']['id']:03d}/rieretes.json")
+        if not fr.exists():
+            continue
+        j = json.loads(fr.read_text())
+        for t in j["trams"]:
+            if t[1] < km2 * 100 or len(t) < 6:
+                continue
+            v = np.cumsum(np.array(t[2:], dtype=float).reshape(-1, 2), axis=0) / j["escala"]
+            x, y = a_utm.transform(v[:, 0], v[:, 1])
+            out.append(LineString(np.column_stack([x, y])))
+    return out
+
+
+def calcula(parc, pts, parts, porta=4.0, porta_dist=6.0, tros_min=1.0, lleres=None, llera_amp=6.0):
     """Trams de tanca (façana/mitgera) amb les portes tallades."""
     import shapely
     from shapely.geometry import Polygon, LineString, MultiLineString, Point
@@ -184,6 +210,19 @@ def calcula(parc, pts, parts, porta=4.0, porta_dist=6.0, tros_min=1.0):
         for s in (g.geoms if hasattr(g, "geoms") else [g]):
             if s.geom_type == "LineString" and s.length >= tros_min:
                 trams.append([tipus, s, v[0] if tipus == 0 else -1])
+    # on una riera o riu (conca ≥ --riera-km2) travessa la tanca, s'hi deixa pas (l'obra de pas o el pont que hi ha d'haver)
+    if lleres:
+        t_ll = STRtree(lleres)
+        nous, tallats = [], 0
+        for tipus, g, pp in trams:
+            prop = t_ll.query(g.buffer(llera_amp / 2), predicate="intersects")
+            if len(prop):
+                g = g.difference(unary_union([lleres[k] for k in prop]).buffer(llera_amp / 2)); tallats += 1
+            for s in (g.geoms if hasattr(g, "geoms") else [g]):
+                if s.geom_type == "LineString" and s.length >= tros_min:
+                    nous.append([tipus, s, pp])
+        trams = nous
+        res["trams_tallats_per_rieres"] = tallats
     # portes: portal → tram de façana més proper
     fac = [k for k, t in enumerate(trams) if t[0] == 0]
     talls = {k: [] for k in fac}
@@ -261,7 +300,9 @@ def ordre_baixa(a):
             parc = parceles(C.get(C.zip_de(cp[codi][1])).content)
             pts = portals(C.get(C.zip_de(ad[codi][1])).content) if codi in ad else np.zeros((0, 2))
             parts = edificis_de(codi, a.edificis)
-            trams, portes, res = calcula(parc, pts, parts, porta=a.porta, porta_dist=a.porta_dist)
+            xy = np.concatenate([an[0] for _, an in parc])
+            lleres = rieres([*xy.min(axis=0), *xy.max(axis=0)], a.riera_km2) if a.riera_km2 > 0 else None
+            trams, portes, res = calcula(parc, pts, parts, porta=a.porta, porta_dist=a.porta_dist, lleres=lleres)
         except Exception as ex:
             import traceback; traceback.print_exc()
             print(f"{codi} {nom}: {type(ex).__name__} {ex}"); fallats.append(codi); continue
@@ -271,7 +312,7 @@ def ordre_baixa(a):
         b = [round(float(v), 1) for v in (*xy.min(axis=0), *xy.max(axis=0))]
         with gzip.open(f, "wt", compresslevel=9) as g:
             json.dump({"crs": "EPSG:25831", "municipi": nom, "camps": ["tipus", "coords"], "tipus": TIPUS,
-                       "porta_m": a.porta, "porta_dist_m": a.porta_dist, "resum": res, "trams": trams,
+                       "porta_m": a.porta, "porta_dist_m": a.porta_dist, "riera_km2": a.riera_km2, "resum": res, "trams": trams,
                        "portes": portes, "camps_portes": ["x", "y", "origen (0 portal del Cadastre, 1 estimada)"]},
                       g, separators=(",", ":"))
         idx[codi] = {"nom": nom, "bbox": b, **res}
@@ -288,11 +329,14 @@ def ordre_osm(a):
     q = f"""[out:json][timeout:180];(way["barrier"~"^(wall|fence|retaining_wall|city_wall|hedge|guard_rail|kerb)$"]({s},{w},{n},{e});
             node["barrier"~"^(gate|entrance|lift_gate|sliding_gate|swing_gate)$"]({s},{w},{n},{e});
             node["entrance"]({s},{w},{n},{e}););out geom;"""
-    for url in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"):
+    import prepara_zones as PZ
+    for url in PZ.OVERPASS:
         try:
-            r = requests.post(url, data={"data": q}, timeout=300); r.raise_for_status(); break
+            r = requests.post(url, data={"data": q}, headers=PZ.UA, timeout=300); r.raise_for_status(); r.json(); break
         except Exception as ex:
             print(url, ex)
+    else:
+        sys.exit("Cap servidor Overpass ha respost")
     els = r.json()["elements"]
     vies = [{"barrier": x["tags"].get("barrier"), "coords": [[p["lon"], p["lat"]] for p in x["geometry"]]} for x in els if x["type"] == "way"]
     nodes = [{"tipus": x["tags"].get("barrier") or "entrance", "coord": [x["lon"], x["lat"]]} for x in els if x["type"] == "node"]
@@ -346,6 +390,7 @@ def main():
     b.add_argument("--edificis", help="carpeta amb edificis_MMMMM.json.gz (si no, es baixen de la Release cadastre-cat)")
     b.add_argument("--porta", type=float, default=4.0, help="amplada de l'obertura de cada porta (m)")
     b.add_argument("--porta-dist", type=float, default=6.0, help="distància màxima del portal a la façana (m)")
+    b.add_argument("--riera-km2", type=float, default=0.5, help="les rieres amb conca ≥ aquesta (km²) travessen les tanques (0 = no)")
     o = sub.add_parser("osm"); o.add_argument("--caixa", type=float, nargs=4, required=True); o.add_argument("--sortida", required=True)
     v = sub.add_parser("valida"); v.add_argument("--tanques", nargs="+", required=True); v.add_argument("--osm", required=True)
     v.add_argument("--tol", type=float, default=2.0); v.add_argument("--sortida")
