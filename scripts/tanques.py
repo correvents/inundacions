@@ -349,6 +349,9 @@ def ordre_baixa(a):
                 font_ll["mdt"] = len(l2); lleres = (lleres or []) + l2
             trams, portes, res = calcula(parc, pts, parts, porta=a.porta, porta_dist=a.porta_dist, lleres=lleres)
             res["lleres"] = font_ll
+            from shapely.geometry import box as _box
+            cx_ = _box(*bb)
+            ll_out = [np.round(np.asarray(l.simplify(1.0).coords), 0).astype(int).tolist() for l in (lleres or []) if l.intersects(cx_)]
         except Exception as ex:
             import traceback; traceback.print_exc()
             print(f"{codi} {nom}: {type(ex).__name__} {ex}"); fallats.append(codi); continue
@@ -359,7 +362,7 @@ def ordre_baixa(a):
         with gzip.open(f, "wt", compresslevel=9) as g:
             json.dump({"crs": "EPSG:25831", "municipi": nom, "camps": ["tipus", "coords"], "tipus": TIPUS,
                        "porta_m": a.porta, "porta_dist_m": a.porta_dist, "riera_km2": a.riera_km2, "lleres": a.lleres, "resum": res, "trams": trams,
-                       "portes": portes, "camps_portes": ["x", "y", "origen (0 portal del Cadastre, 1 estimada)"]},
+                       "portes": portes, "lleres_usades": ll_out, "camps_portes": ["x", "y", "origen (0 portal del Cadastre, 1 estimada)"]},
                       g, separators=(",", ":"))
         idx[codi] = {"nom": nom, "bbox": b, **res}
         print(f"{codi} {nom}: {res}, {f.stat().st_size / 1e6:.1f} MB", flush=True)
