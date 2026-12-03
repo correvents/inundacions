@@ -1,11 +1,11 @@
 {
  "wall": {
   "km_osm": 4.72,
-  "pct_coincident": 48.2
+  "pct_coincident": 0.0
  },
  "fence": {
   "km_osm": 5.61,
-  "pct_coincident": 23.7
+  "pct_coincident": 0.0
  },
  "city_wall": {
   "km_osm": 0.03,
@@ -13,11 +13,11 @@
  },
  "retaining_wall": {
   "km_osm": 0.81,
-  "pct_coincident": 63.3
+  "pct_coincident": 0.0
  },
  "hedge": {
   "km_osm": 2.0,
-  "pct_coincident": 72.0
+  "pct_coincident": 0.0
  },
- "_estimat_km": 401.77
+ "_estimat_km": 0.0
 }
