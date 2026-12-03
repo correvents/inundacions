@@ -14,16 +14,32 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
-from sb import insereix, llegeix
+from sb import insereix, llegeix_tot
 import pluvios_propers as pp
 
 
 def tot(params):
-    out, off = [], 0
-    while True:
-        r = llegeix("pluja_conca", {**params, "order": "temps", "offset": off, "limit": 1000})
-        out += r; off += 1000
-        if len(r) < 1000: return out
+    """Totes les files de pluja_conca que compleixen params (paginat)."""
+    return llegeix_tot("pluja_conca", params)
+
+
+def factors_horaris(G, R, H):
+    """Factor de correcció del radar per a cada una de les H hores i si és vàlid (calculat) o heretat.
+
+    G: {id pluviòmetre: array H de mm mesurats (NaN = sense dada)}; R: {id: array H de mm del radar al punt}.
+    Hora vàlida: ≥ 3 pluviòmetres amb dada i radar, i Σ ≥ 1 mm (pluviòmetres o radar); F = ΣG / max(ΣR, 0,2), entre 0,25 i 4.
+    L'última hora (en curs) i les hores sense cap pluviòmetre hereten el factor de l'hora anterior si aquesta és vàlida;
+    l'hora en curs l'hereta sempre (encara que l'anterior també fos heretat). La resta, 1."""
+    F = np.ones(H); valid = np.zeros(H, bool)
+    for h in range(H - 1):                         # l'última hora és la que està en curs
+        g = [G[k][h] for k in G if k in R and np.isfinite(G[k][h])]
+        r = [R[k][h] for k in G if k in R and np.isfinite(G[k][h])]
+        if len(g) >= 3 and (sum(g) >= 1 or sum(r) >= 1):
+            F[h] = float(np.clip(sum(g) / max(sum(r), 0.2), 0.25, 4)); valid[h] = True
+    for h in range(1, H):                           # hores sense prou dades i l'hora en curs: l'últim factor vàlid
+        if not valid[h] and (h == H - 1 or not any(np.isfinite(G[k][h]) for k in G)):
+            F[h] = F[h - 1] if (valid[h - 1] or h == H - 1) else 1.0
+    return F, valid
 
 
 def main():
@@ -47,15 +63,7 @@ def main():
         if 0 <= h < H and r["mm"] is not None:
             R.setdefault(r["subconca"][2:], np.zeros(H))[h] += r["mm"]
     G = pp.horaria(pp.propers(cfg), ini, H)
-    F = np.ones(H); valid = np.zeros(H, bool)
-    for h in range(H - 1):                         # l'última hora és la que està en curs
-        g = [G[k][h] for k in G if k in R and np.isfinite(G[k][h])]
-        r = [R[k][h] for k in G if k in R and np.isfinite(G[k][h])]
-        if len(g) >= 3 and (sum(g) >= 1 or sum(r) >= 1):
-            F[h] = float(np.clip(sum(g) / max(sum(r), 0.2), 0.25, 4)); valid[h] = True
-    for h in range(1, H):                           # hores sense prou dades i l'hora en curs: l'últim factor vàlid
-        if not valid[h] and (h == H - 1 or not any(np.isfinite(G[k][h]) for k in G)):
-            F[h] = F[h - 1] if (valid[h - 1] or h == H - 1) else 1.0
+    F, valid = factors_horaris(G, R, H)
     files = []
     for r in radar:
         h = hora(r["temps"])

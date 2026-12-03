@@ -41,11 +41,13 @@ def simula(pluja, area_km2, q_base, ia, c, k, m, n=2, phi=0.0):
 
 
 def nse(obs, sim):
+    """Eficiència de Nash-Sutcliffe (1 = perfecte, 0 = com la mitjana); ignora els NaN de l'observat."""
     ok = ~np.isnan(obs)
     return 1 - np.sum((obs[ok] - sim[ok]) ** 2) / np.sum((obs[ok] - obs[ok].mean()) ** 2)
 
 
 def calibra(pluja, obs, area_km2):
+    """Ajusta Ia, C, K, m (i n = 1 o 2) maximitzant el NSE, amb Nelder-Mead des de diversos punts d'inici."""
     q_base = max(float(np.nanmin(obs[: 12 * 6])), 0.0) if np.isfinite(obs[: 12 * 6]).any() else 0.0
     def cost(x, n):
         ia, c, k, m = x
@@ -65,14 +67,8 @@ def calibra(pluja, obs, area_km2):
 
 
 def llegeix_supabase(cfg, ini, fi, font="radar"):
-    from sb import llegeix
-    def tot(taula, params):
-        out, off = [], 0
-        while True:
-            r = llegeix(taula, {**params, "order": "temps", "offset": off, "limit": 1000})
-            out += r; off += 1000
-            if len(r) < 1000:
-                return out
+    """({temps: mm per pas}, {temps: cabal}) de Supabase entre ini i fi; font 'radar' o 'pluviometre'."""
+    from sb import llegeix_tot as tot
     rang = {"and": f"(temps.gte.{ini.isoformat()},temps.lte.{fi.isoformat()})"}
     if font == "radar":
         pl = tot("pluja_conca", {"select": "temps,mm", "conca": f"eq.{cfg['conca']}", "subconca": "eq.aforador", "font": "eq.radar", **rang})
@@ -85,6 +81,7 @@ def llegeix_supabase(cfg, ini, fi, font="radar"):
 
 
 def llegeix_csv(path, font):
+    """Com llegeix_supabase però d'un CSV fet amb --exporta (temps sense zona = UTC)."""
     pl, qo = {}, {}
     for r in csv.DictReader(open(path)):
         t = datetime.fromisoformat(r["temps"]).replace(tzinfo=timezone.utc)

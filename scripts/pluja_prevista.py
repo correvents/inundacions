@@ -36,6 +36,7 @@ LATENCIA_H = 3                           # hores entre l'inici d'una execució d
 
 # ---------- punts de la conca ----------
 def punts_conca(cfg, pas=0.0025, subconca="aforador"):
+    """Punts (lon, lat) d'una reixa de `pas` graus dins de la subconca."""
     fc = json.loads(Path(cfg["geometria"]).read_text())
     g = next((shape(f["geometry"]) for f in fc["features"] if f["properties"].get("subconca") == subconca), None)
     g = g or shape(fc["features"][0]["geometry"])
@@ -48,6 +49,7 @@ def punts_conca(cfg, pas=0.0025, subconca="aforador"):
 
 # ---------- nowcast del radar ----------
 def _llista(s3, ini, fi):
+    """{instant UTC: URL} dels compostos DBZH d'OPERA entre ini i fi (inclosos)."""
     out, h = {}, ini.replace(minute=0)
     while h <= fi:
         xml = requests.get(s3, params={"list-type": 2, "prefix": h.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H")}, timeout=30).text
