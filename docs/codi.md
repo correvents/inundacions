@@ -145,3 +145,13 @@ scripts/
 
 Cal actualitzar a la vegada les rutes de tots els workflows, els `sys.path` dels imports i aquesta guia; els tests
 (`test_cada_workflow_crida_scripts_que_existeixen`) detecten qualsevol ruta trencada.
+
+## Branques: `main` i `proves`
+
+- **`main`**: el que funciona en directe. `vigila.yml` (previsió cada 10 min) es llança amb `--ref main` i les
+  programacions de GitHub només corren a la branca per defecte; GitHub Pages es publica des de `main`.
+- **`proves`**: branca permanent per anar provant. Les PR noves s'obren contra `proves`; els tests (CI) hi corren a cada
+  PR i a cada push. Els workflows a mà es poden llançar sobre `proves` (Actions → Run workflow → branca `proves`), però
+  els que fan commits de dades els desen a la branca on corren.
+- **Passar a main**: quan una cosa està provada, una PR `proves` → `main`. Per tenir `proves` al dia, una PR o un merge
+  `main` → `proves` de tant en tant.

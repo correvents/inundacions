@@ -1,6 +1,7 @@
 name: Tests
 
 # Comprova el codi a cada PR i a cada canvi a main: errors greus (ruff) i tests (pytest, sense xarxa ni Supabase).
+# Branca de proves: 'proves' (les PR hi entren primer; quan van bé, PR proves → main). El directe surt només de main.
 # Per executar-ho al teu ordinador: pip install -r requirements-tests.txt && python3 -m pytest
 
 on:
@@ -8,7 +9,7 @@ on:
     paths: ["scripts/**", "tests/**", "config/**", "data/ridaura/humitat/**", "data/ridaura/episodi_*.csv",
             ".github/workflows/**", "requirements*.txt", "pytest.ini"]
   push:
-    branches: [main]
+    branches: [main, proves]
     paths: ["scripts/**", "tests/**", "config/**", ".github/workflows/tests.yml", "requirements*.txt", "pytest.ini"]
   workflow_dispatch:
 
