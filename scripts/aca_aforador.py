@@ -19,6 +19,7 @@ S.headers.update({"Accept": "application/json", "User-Agent": "inundacions/0.1 (
 
 
 def get(ruta, params, intents=3):
+    """GET a l'API de l'ACA amb reintents; torna el JSON o None si no respon bé."""
     for i in range(intents):
         try:
             r = S.get(API + ruta, params=params, timeout=60)
@@ -52,6 +53,7 @@ def llegeix(sensor, provider, ini, fi):
 
 
 def desa(conca, var, mesures):
+    """Desa {ms: valor} a observacions (temps UTC); els duplicats s'ignoren."""
     return insereix("observacions", [{"conca": conca, "var": var, "temps": datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(),
                                        "valor": v} for ms, v in mesures.items()])
 

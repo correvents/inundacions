@@ -11,6 +11,7 @@ SOC = "https://analisi.transparenciacatalunya.cat/resource/"
 
 
 def _km(la, lo, la0, lo0):
+    """Distància aproximada (km) entre dos punts propers (projecció equirectangular)."""
     return math.hypot((la - la0) * 110.6, (lo - lo0) * 111.3 * math.cos(math.radians(la0)))
 
 
@@ -26,6 +27,7 @@ def centre(cfg):
 
 
 def propers(cfg, radi_km=40):
+    """Pluviòmetres ACA i XEMA en actiu a menys de radi_km del centre de la conca (cache 6 h a /tmp)."""
     cache = Path(f"/tmp/pluvios_{cfg['conca']}_{int(radi_km)}.json")
     if cache.exists() and time.time() - cache.stat().st_mtime < 6 * 3600:
         return json.loads(cache.read_text())

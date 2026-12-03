@@ -42,3 +42,4 @@ Secret del repo (Settings → Secrets and variables → Actions): `SUPABASE_SECR
 - `data/ridaura/conca.geojson`: conca a la desembocadura, conca a l'aforador i xarxa de drenatge
 - `scripts/retalla_mde.py`, `scripts/delimita_conca.py`, `scripts/dibuixa_conca.py`: delimitació de la conca
 - `docs/`: recerca de models i rieres litorals de risc; `docs/replicar.md`: com replicar el sistema en una altra comunitat
+- `docs/codi.md`: mapa del codi (què fa cada script, qui el crida), convencions i tests (`python3 -m pytest`, també al CI a cada PR)

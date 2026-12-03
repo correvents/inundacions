@@ -227,7 +227,7 @@ def main():
                 continue                                   # sense pluja prevista ni mesurada que pugui moure el nivell
             try:
                 r = previsio.preveu(cfg, t, "tot", desar=False, cache=cache, verb=False)
-            except SystemExit as e:
+            except SystemExit:
                 continue
             if r["nivell"] <= r["nivell_sense_prevista"]:
                 res["C"].append({"t": fila["t"], "puja": False}); continue
