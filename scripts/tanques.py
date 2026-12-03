@@ -13,8 +13,10 @@ hi ha la porta. No hi ha cap inventari de tanques; aquí se'n fa una estimació 
     --porta m al tram de façana més proper (a menys de --porta-dist m). Les parcel·les edificades amb façana i sense cap
     portal a prop reben una porta al mig del seu tram de façana més llarg.
   - Edificis: Release cadastre-cat (cadastre_cat.py).
-  - Rieres: on una riera o riu amb conca ≥ --riera-km2 (rieretes de mdt_cat.py) travessa una tanca, s'hi deixa un pas de
-    6 m (hi ha d'haver un pont o una obra de pas); si no, una tanca de parcel·la podria fer de presa a la sim.
+  - Rieres: on un curs d'aigua travessa una tanca, s'hi deixa un pas de 6 m (hi ha d'haver un pont o una obra de pas);
+    si no, una tanca de parcel·la podria fer de presa a la sim. Per defecte (--lleres oficials), els trams de riu de l'ACA
+    i els rius, rieres, canals i recs d'OpenStreetMap; si no n'hi ha cap, les rieres traçades amb l'MDT de 5 m amb conca
+    ≥ --riera-km2 (rieretes de mdt_cat.py).
 Hipòtesi: l'alçada útil de la tanca (el sòcol d'obra que fa de barrera) no es coneix; la posa la sim (--tanques-alcada).
 
 Sortida: /tmp/tanques_cat/tanques_MMMMM.json.gz {"crs":"EPSG:25831","camps":["tipus","coords"],"tipus":["façana","mitgera"],
@@ -144,6 +146,43 @@ def rieres(bbox, km2=0.5):
             x, y = a_utm.transform(v[:, 0], v[:, 1])
             out.append(LineString(np.column_stack([x, y])))
     return out
+
+
+def lleres_oficials(bbox, carpeta=None):
+    """Cursos d'aigua oficials i mapats dins la caixa UTM 31N: trams de riu de l'ACA (vishid:Tramificacio_cabals, WFS)
+    i rius, rieres, canals i recs d'OpenStreetMap (waterway). Torna (línies UTM 31N, {font: nombre})."""
+    import time, requests
+    from pyproj import Transformer
+    from shapely.geometry import shape, LineString
+    from shapely.ops import transform as stransf
+    import prepara_zones as PZ
+    a_ll = Transformer.from_crs(25831, 4326, always_xy=True); a_utm = Transformer.from_crs(4326, 25831, always_xy=True)
+    w, s_ = a_ll.transform(bbox[0], bbox[1]); e, n = a_ll.transform(bbox[2], bbox[3])
+    out, n_font = [], {"aca": 0, "osm": 0}
+    try:
+        j = PZ.wfs(PZ.ACA, "vishid:Tramificacio_cabals", [w, s_, e, n])
+        for f in (j or {}).get("features", []):
+            g = stransf(a_utm.transform, shape(f["geometry"]))
+            for l in (g.geoms if hasattr(g, "geoms") else [g]):
+                if l.geom_type == "LineString":
+                    out.append(l); n_font["aca"] += 1
+    except Exception as ex:
+        print(f"  ACA: {type(ex).__name__} {ex}")
+    q = f"""[out:json][timeout:120];way["waterway"~"^(river|stream|canal|drain|ditch|brook|wadi)$"]({s_},{w},{n},{e});out geom;"""
+    for intent in range(6):
+        url = PZ.OVERPASS[intent % len(PZ.OVERPASS)]
+        try:
+            r = requests.post(url, data={"data": q}, headers=PZ.UA, timeout=180); r.raise_for_status()
+            for x in r.json()["elements"]:
+                c = [a_utm.transform(p["lon"], p["lat"]) for p in x.get("geometry", [])]
+                if len(c) >= 2:
+                    out.append(LineString(c)); n_font["osm"] += 1
+            break
+        except Exception as ex:
+            print(f"  OSM {url}: {type(ex).__name__} {str(ex)[:120]}"); time.sleep(10 * (intent + 1))
+    else:
+        n_font["osm"] = None
+    return out, n_font
 
 
 def calcula(parc, pts, parts, porta=4.0, porta_dist=6.0, tros_min=1.0, lleres=None, llera_amp=6.0):
@@ -301,8 +340,15 @@ def ordre_baixa(a):
             pts = portals(C.get(C.zip_de(ad[codi][1])).content) if codi in ad else np.zeros((0, 2))
             parts = edificis_de(codi, a.edificis)
             xy = np.concatenate([an[0] for _, an in parc])
-            lleres = rieres([*xy.min(axis=0), *xy.max(axis=0)], a.riera_km2) if a.riera_km2 > 0 else None
+            bb = [*xy.min(axis=0), *xy.max(axis=0)]
+            lleres, font_ll = None, {}
+            if a.lleres in ("oficials", "totes"):
+                lleres, font_ll = lleres_oficials(bb)
+            if a.lleres in ("mdt", "totes") or (a.lleres == "oficials" and not lleres):   # sense dades oficials: les de l'MDT
+                l2 = rieres(bb, a.riera_km2) if a.riera_km2 > 0 else []
+                font_ll["mdt"] = len(l2); lleres = (lleres or []) + l2
             trams, portes, res = calcula(parc, pts, parts, porta=a.porta, porta_dist=a.porta_dist, lleres=lleres)
+            res["lleres"] = font_ll
         except Exception as ex:
             import traceback; traceback.print_exc()
             print(f"{codi} {nom}: {type(ex).__name__} {ex}"); fallats.append(codi); continue
@@ -312,7 +358,7 @@ def ordre_baixa(a):
         b = [round(float(v), 1) for v in (*xy.min(axis=0), *xy.max(axis=0))]
         with gzip.open(f, "wt", compresslevel=9) as g:
             json.dump({"crs": "EPSG:25831", "municipi": nom, "camps": ["tipus", "coords"], "tipus": TIPUS,
-                       "porta_m": a.porta, "porta_dist_m": a.porta_dist, "riera_km2": a.riera_km2, "resum": res, "trams": trams,
+                       "porta_m": a.porta, "porta_dist_m": a.porta_dist, "riera_km2": a.riera_km2, "lleres": a.lleres, "resum": res, "trams": trams,
                        "portes": portes, "camps_portes": ["x", "y", "origen (0 portal del Cadastre, 1 estimada)"]},
                       g, separators=(",", ":"))
         idx[codi] = {"nom": nom, "bbox": b, **res}
@@ -390,6 +436,8 @@ def main():
     b.add_argument("--edificis", help="carpeta amb edificis_MMMMM.json.gz (si no, es baixen de la Release cadastre-cat)")
     b.add_argument("--porta", type=float, default=4.0, help="amplada de l'obertura de cada porta (m)")
     b.add_argument("--porta-dist", type=float, default=6.0, help="distància màxima del portal a la façana (m)")
+    b.add_argument("--lleres", choices=["oficials", "mdt", "totes"], default="oficials",
+                   help="on obrir pas a les tanques: cursos d'aigua de l'ACA i OSM (si no n'hi ha, els de l'MDT), els traçats amb l'MDT o tots")
     b.add_argument("--riera-km2", type=float, default=0.5, help="les rieres amb conca ≥ aquesta (km²) travessen les tanques (0 = no)")
     o = sub.add_parser("osm"); o.add_argument("--caixa", type=float, nargs=4, required=True); o.add_argument("--sortida", required=True)
     v = sub.add_parser("valida"); v.add_argument("--tanques", nargs="+", required=True); v.add_argument("--osm", required=True)
