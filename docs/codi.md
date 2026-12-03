@@ -155,3 +155,6 @@ Cal actualitzar a la vegada les rutes de tots els workflows, els `sys.path` dels
   els que fan commits de dades els desen a la branca on corren.
 - **Passar a main**: quan una cosa està provada, una PR `proves` → `main`. Per tenir `proves` al dia, una PR o un merge
   `main` → `proves` de tant en tant.
+- **Web de proves**: a cada push a `proves`, `web_proves.yml` (scripts/web_proves.py) publica les pàgines d'aquesta
+  branca a https://correvents.github.io/inundacions/proves/ amb una franja taronja. Fa servir les dades de la web
+  principal, excepte els fitxers de `data/`/`config/` que la branca canvia. Només escriu a la carpeta `proves/` de main.
