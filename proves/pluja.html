@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<script src="proves.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pluja sobre el relleu · Ridaura</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root { --vora: #dde3ea; --suau: #5b6b7b; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1b2733; }
+  #app { display: flex; height: 100%; }
+  #mapa { flex: 1; }
+  #panell { width: 390px; padding: 14px 16px; overflow-y: auto; background: #fff; border-left: 1px solid var(--vora); box-sizing: border-box; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  h2 { font-size: 14px; margin: 0 0 6px; }
+  .sub { color: var(--suau); font-size: 13px; margin-bottom: 12px; }
+  .targeta { border: 1px solid var(--vora); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .fila { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 2px 0; }
+  .fila span:last-child { font-weight: 600; text-align: right; }
+  .franja { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+  .botons { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .botons button { padding: 5px 10px; border: 1px solid var(--vora); background: #fff; border-radius: 6px; cursor: pointer; font-weight: 600; color: #1b2733; }
+  .botons button.actiu { background: #1b2733; color: #fff; border-color: #1b2733; }
+  label.ctl { display: block; font-size: 13px; margin-top: 8px; }
+  label.ctl b { float: right; }
+  input[type=range] { width: 100%; }
+  select { padding: 5px; border: 1px solid var(--vora); border-radius: 6px; width: 100%; }
+  canvas#graf { width: 100%; height: 120px; display: block; cursor: crosshair; }
+  .nota { color: var(--suau); font-size: 12px; }
+  .llegenda span { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 7px; vertical-align: middle; }
+  a { color: #0b4f8a; }
+  .pixelat { image-rendering: pixelated; }
+  .carrega { position: absolute; z-index: 1000; left: 50%; top: 40%; transform: translateX(-50%); background: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: 0 2px 8px #0003; }
+  @media (max-width: 760px) { #app { flex-direction: column; } #panell { width: 100%; height: 55%; border-left: 0; border-top: 1px solid var(--vora); } }
+</style>
+</head>
+<body>
+<div style="position:sticky;top:0;z-index:9999;background:#b45309;color:#fff;font:600 13px system-ui;padding:4px 10px;text-align:center">WEB DE PROVES (branca proves) · <a href="../index.html" style="color:#fff">web principal</a></div>
+<div id="app">
+  <div id="mapa"><div class="carrega" id="carrega">Carregant el relleu…</div></div>
+  <div id="panell">
+    <h1>Pluja sobre el relleu</h1>
+    <div class="sub">Tria un episodi i una franja de pluja i mira cap on corre l'aigua i on s'embassa.</div>
+
+    <div class="targeta">
+      <select id="episodi" style="font-weight:600;margin-bottom:6px"></select>
+      <div class="nota" id="premsa"></div>
+      <label class="nota" style="display:block;margin-top:4px"><input type="checkbox" id="veupremsa" checked> Marcar al mapa els carrers que cita la premsa</label>
+    </div>
+
+    <div class="targeta">
+      <div class="franja" id="franja">–</div>
+      <div class="botons" id="durades">
+        <button data-h="1">1 h</button><button data-h="3">3 h</button><button data-h="6">6 h</button>
+        <button data-h="12">12 h</button><button data-h="0">tota la tempesta</button>
+      </div>
+      <div class="botons"><button id="play">▶ Reprodueix</button>
+        <select id="vel" style="width:auto"><option value="900">lent</option><option value="450" selected>normal</option><option value="200">ràpid</option></select></div>
+      <canvas id="graf"></canvas>
+      <div class="nota">Pluja mitjana a la zona cada 15 min. Arrossega sobre la gràfica per triar la franja que vulguis.</div>
+      <label class="ctl">Final de la franja <b id="vfi"></b><input type="range" id="fi" min="0"></label>
+      <label class="ctl">Inici de la franja <b id="vini"></b><input type="range" id="ini" min="0"></label>
+    </div>
+
+    <div class="targeta">
+      <h2>Terreny i pluja</h2>
+      <label class="ctl">Estat del terreny abans de la franja
+        <select id="estat">
+          <option value="tempesta" selected>Ja ha plogut el que va ploure abans (episodi real)</option>
+          <option value="sec">Terreny sec: només compta aquesta franja</option>
+        </select></label>
+      <label class="ctl">Pluja que absorbeix el terreny natural <b id="via"></b>
+        <input type="range" id="ia" min="0" max="200" step="5" value="150"></label>
+      <div class="nota">150 mm és el que va absorbir la conca el 4/10 (sòls secs després de l'estiu). Amb sòls molls, 20–50 mm. Zones construïdes: 5 mm.</div>
+      <label class="ctl">Multiplicador de la pluja <b id="vmul"></b>
+        <input type="range" id="mul" min="0.5" max="3" step="0.1" value="1"></label>
+      <label class="ctl" style="font-weight:normal"><input type="checkbox" id="corregeix" checked> Corregir el radar hora a hora amb <span id="fontcorr">el pluviòmetre</span></label>
+      <label class="ctl">Què es dibuixa
+        <select id="capa">
+          <option value="aigua" selected>Cap on corre l'aigua i on s'embassa</option>
+          <option value="pluja">Pluja de la franja (mm)</option>
+          <option value="escola">Aigua que escola (mm)</option>
+        </select></label>
+      <label class="ctl">Opacitat de l'aigua sobre el mapa <b id="vopac"></b>
+        <input type="range" id="opac" min="0" max="1" step="0.05" value="0.85"></label>
+      <div class="nota llegenda" id="llegenda"></div>
+    </div>
+
+    <div class="targeta">
+      <h2>Radar</h2>
+      <select id="radar">
+        <option value="cap">Sense radar</option>
+        <option value="inst" selected>Imatge instantània (els 15 min del final de la franja)</option>
+        <option value="acum">Pluja acumulada de la franja segons el radar</option>
+      </select>
+      <label class="ctl">Opacitat del radar <b id="vropac"></b>
+        <input type="range" id="ropac" min="0" max="1" step="0.05" value="0.6"></label>
+      <div class="nota llegenda" id="rllegenda"></div>
+      <div class="nota">Cel·les d'1 km (OPERA, EUMETNET). Mou el final de la franja per veure passar la tempesta.</div>
+    </div>
+
+    <div class="targeta" id="resum"></div>
+    <div class="targeta nota">
+      <b>Com es calcula.</b> Relleu: MDT de 5 m de l'IGN (LiDAR) agregat a cel·les de 20 m. Pluja: radar OPERA cada 15 min
+      corregit amb el pluviòmetre de l'ACA. A cada cel·la, la pluja que el terreny no absorbeix baixa pel pendent cap a la veïna
+      més baixa i s'acumula aigües avall; quan arriba a una clotada sense sortida l'omple fins al llindar abans de continuar.
+      El cabal és la mitjana de la franja (volum ÷ durada): no és la punta, que pot ser 2–4 vegades més alta, i no té en compte
+      el temps que l'aigua triga a baixar. Els carrers, clavegueres i murs no surten al relleu de 20 m.
+    </div>
+  </div>
+</div>
+<script>
+const mapa = L.map('mapa').setView([41.815, 3.0], 13);
+const WMTS = capa => `https://geoserveis.icgc.cat/servei/catalunya/mapa-base/wmts/${capa}/MON3857NW/{z}/{x}/{y}.png`;
+const ATR = '© ICGC · © OpenStreetMap · Relleu: IGN (MDT 5 m) · Radar: EUMETNET OPERA · Pluviòmetre i aforador: ACA · Usos: ESA WorldCover';
+const fons = {
+  'Topogràfic': L.tileLayer(WMTS('topografic'), { maxZoom: 19, attribution: ATR }),
+  'Ortofoto': L.tileLayer(WMTS('orto'), { maxZoom: 19, attribution: ATR }),
+  'Ortofoto amb carrers': L.layerGroup([L.tileLayer(WMTS('orto'), { maxZoom: 19, attribution: ATR }),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, pane: 'etiquetes', attribution: 'Noms: © Esri' })]),
+  'Ortofoto Esri (alternativa)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: ATR + ' · Ortofoto: Esri' }),
+  'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: ATR }),
+};
+mapa.createPane('etiquetes').style.zIndex = 460; mapa.getPane('etiquetes').style.pointerEvents = 'none';
+fons['Topogràfic'].addTo(mapa);
+L.control.layers(fons, null, { position: 'topright', collapsed: false }).addTo(mapa);
+mapa.createPane('aigua').style.zIndex = 450;
+mapa.createPane('radar').style.zIndex = 455;
+mapa.createPane('premsa').style.zIndex = 470;
+
+const $ = id => document.getElementById(id);
+const BASE = '../data/ridaura/';
+const DR = [-1, -1, 0, 1, 1, 1, 0, -1], DC = [0, 1, 1, 1, 0, -1, -1, -1];   // 0=N 1=NE 2=E 3=SE 4=S 5=SO 6=O 7=NO
+const ESCALA = 2;                                                            // píxels per cel·la al dibuix
+let G, R, EP, FACT, IDX, PREMSA, capaPremsa, N, A, z, zf, dir, urba, ridx, rcv, ordre, comp, compCel, compIni, nComp, terra;
+let cumR;            // pluja acumulada per cel·la de radar i fotograma, ja corregida: cumR[f * nR + r]
+let mitjana;         // pluja mitjana a la zona per fotograma (mm/15 min)
+let ini = 0, fi = 0, durada = 6, res = null, capa = null, capaRadar = null, marcadors = [];
+
+const hora = t => { const d = new Date(t + 'Z'); return d.toLocaleString('ca-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const horaCurta = t => new Date(t + 'Z').toLocaleTimeString('ca-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' });
+const fmt = (x, d = 1) => x.toLocaleString('ca-ES', { maximumFractionDigits: d, minimumFractionDigits: d });
+
+Promise.all([
+  fetch(BASE + 'web/graella.json').then(r => r.json()),
+  fetch(BASE + 'web/graella.bin').then(r => r.arrayBuffer()),
+  fetch(BASE + 'episodis/index.json').then(r => r.json()),
+  fetch(BASE + 'episodis/premsa.geojson').then(r => r.json()),
+]).then(async ([g, bin, idx, premsa]) => {
+  G = g; IDX = idx; PREMSA = premsa;
+  $('episodi').innerHTML = IDX.episodis.map(e => `<option value="${e.id}">${e.titol}</option>`).join('');
+  await carregaEpisodi(IDX.episodis[0], false);
+  prepara(bin);
+  $('carrega').remove();
+  iniciEpisodi();
+  $('episodi').onchange = () => { reprodueix(false); carregaEpisodi(IDX.episodis.find(e => e.id === $('episodi').value)).then(iniciEpisodi); };
+  $('veupremsa').onchange = dibuixaPremsa;
+  for (const b of document.querySelectorAll('#durades button')) b.onclick = () => triaDurada(+b.dataset.h);
+  $('fi').oninput = () => { reprodueix(false); fi = +$('fi').value; if (durada !== null) ini = durada ? Math.max(fi - durada * 4 + 1, 0) : 0; if (ini > fi) ini = fi; calcula(); };
+  $('ini').oninput = () => { ini = +$('ini').value; if (ini > fi) fi = ini; marcaDurada(null); calcula(); };
+  for (const id of ['estat', 'ia', 'mul', 'capa']) $(id).oninput = calcula;
+  const opac = () => { $('vopac').textContent = Math.round($('opac').value * 100) + ' %'; if (capa) capa.setOpacity(+$('opac').value); };
+  $('opac').oninput = opac; opac();
+  const ropac = () => { $('vropac').textContent = Math.round($('ropac').value * 100) + ' %'; if (capaRadar) capaRadar.setOpacity(+$('ropac').value); };
+  $('ropac').oninput = ropac; ropac();
+  $('radar').oninput = radar;
+  $('play').onclick = () => reprodueix(!rellotge);
+  $('corregeix').onchange = () => { pluges(); calcula(); };
+  arrossega();
+  mapa.fitBounds(G.limits);
+}).catch(e => { $('carrega').textContent = 'No s\'ha pogut carregar: ' + e.message; });
+
+// episodi: radar en graella i, si n'hi ha, la sèrie de l'aforador i el pluviòmetre (per corregir el radar)
+let EPI;
+// factor de cada fotograma: pluja de les estacions / pluja del radar sobre les estacions, a l'hora anterior (com simula_2d.py)
+function factorsEstacio(ES) {
+  const t = ES.temps_utc.map(x => Date.parse(x + 'Z'));
+  return R.temps.map(x => {
+    const tf = Date.parse(x + 'Z'); let p = 0, r = 0;
+    t.forEach((tt, k) => { if (tt > tf - 3600e3 && tt <= tf) { p += ES.pluja_pluviometre_mm[k] || 0; r += ES.pluja_radar_conca_mm[k] || 0; } });
+    return r > 0.5 ? Math.min(Math.max(p / r, 0.3), 4) : 1;
+  });
+}
+async function carregaEpisodi(e, recalcula = true) {
+  EPI = e;
+  R = await fetch(BASE + 'episodis/' + e.radar).then(r => r.json());
+  EP = e.episodi ? await fetch(BASE + 'episodis/' + e.episodi).then(r => r.json()) : null;
+  // correcció del radar: el 4/10, amb el pluviòmetre de l'ACA a la conca; la resta, amb les estacions XEMA de la plana
+  const ES = EP ? null : await fetch(BASE + 'episodis/' + e.id + '_estacio.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  FACT = EP ? G.factor_radar : ES ? factorsEstacio(ES) : R.temps.map(() => 1);
+  $('corregeix').disabled = !EP && !ES; $('corregeix').checked = !!(EP || ES);
+  $('fontcorr').textContent = EP ? "el pluviòmetre de l'ACA" : ES ? 'les estacions del Meteocat' : 'el pluviòmetre (no disponible)';
+  $('ia').value = e.ia_mm ?? 60;
+  $('premsa').innerHTML = `${e.inundacio === false ? '<b>Sense inundació segons la premsa</b> (serveix per veure fins on aguanta). ' : ''}${e.resum}<br>${e.carrers.length || e.llocs.length ? '<b>Llocs citats:</b> ' + [...e.carrers, ...e.llocs].join(' · ') + '<br>' : ''}` +
+    `Fonts: ${e.fonts.map((u, k) => `<a href="${u}" target="_blank" rel="noopener">${k + 1}</a>`).join(' ')}` +
+    (EP ? '' : '<br><i>Sense dades de l\'aforador per a aquest episodi (l\'ACA només en guarda 3 mesos): ' + (ES ? 'radar corregit amb les estacions del Meteocat. ' : 'radar sense corregir. ') + 'L\'absorció del terreny és una suposició.</i>');
+  $('fi').max = $('ini').max = R.temps.length - 1;
+  if (recalcula) pluges();
+  dibuixaPremsa();
+}
+function iniciEpisodi() {
+  // la franja inicial acaba quan s'acaben les 6 h més plujoses
+  let millor = 0, fiM = R.temps.length - 1;
+  for (let f = 0; f < mitjana.length; f++) { let s = 0; for (let k = Math.max(f - 23, 0); k <= f; k++) s += mitjana[k]; if (s > millor) { millor = s; fiM = f; } }
+  fi = Math.min(fiM + 4, R.temps.length - 1);
+  triaDurada(6);
+}
+function dibuixaPremsa() {
+  if (capaPremsa) { mapa.removeLayer(capaPremsa); capaPremsa = null; }
+  if (!$('veupremsa').checked || !PREMSA) return;
+  capaPremsa = L.geoJSON({ type: 'FeatureCollection', features: PREMSA.features.filter(f => f.properties.episodi === EPI.id) }, {
+    pane: 'premsa', interactive: true,
+    style: { color: '#e31a1c', weight: 5, opacity: 0.85, dashArray: '2 6', lineCap: 'round', fillOpacity: 0.2 },
+    onEachFeature: (f, l) => l.bindTooltip(`Premsa: ${f.properties.nom}`)
+  }).addTo(mapa);
+}
+
+function prepara(bin) {
+  const cap = nom => { const c = G.capes.find(c => c.nom === nom); const T = c.tipus.endsWith('u2') ? Uint16Array : Uint8Array;
+    return new T(bin, c.offset, c.bytes / T.BYTES_PER_ELEMENT); };
+  N = G.nf * G.nc; A = G.pas_m * G.pas_m;
+  z = cap('z_cm'); zf = cap('zomplert_cm'); dir = cap('dir'); urba = cap('urba'); ridx = cap('radar');
+  terra = new Uint8Array(N); for (let i = 0; i < N; i++) terra[i] = z[i] !== 65535;
+  // receptor de cada cel·la i ordre topològic (de capçalera cap avall)
+  rcv = new Int32Array(N).fill(-1);
+  const entra = new Int32Array(N);
+  for (let i = 0; i < N; i++) {
+    const d = dir[i]; if (d > 7 || !terra[i]) continue;
+    const r = Math.floor(i / G.nc) + DR[d], c = i % G.nc + DC[d];
+    if (r < 0 || r >= G.nf || c < 0 || c >= G.nc) continue;
+    const j = r * G.nc + c; if (!terra[j]) continue;
+    rcv[i] = j; entra[j]++;
+  }
+  ordre = new Int32Array(N); let n = 0, k = 0;
+  for (let i = 0; i < N; i++) if (!entra[i]) ordre[n++] = i;
+  while (k < n) { const j = rcv[ordre[k++]]; if (j >= 0 && --entra[j] === 0) ordre[n++] = j; }
+  // clotades: cel·les on el relleu omplert supera el terreny en 5 cm o més, agrupades per veïnatge
+  comp = new Int32Array(N).fill(-1); nComp = 0;
+  const pila = [], llista = [];
+  for (let i = 0; i < N; i++) {
+    if (comp[i] >= 0 || !terra[i] || zf[i] - z[i] < 5) continue;
+    comp[i] = nComp; pila.push(i);
+    while (pila.length) {
+      const p = pila.pop(); llista.push(p); const r = Math.floor(p / G.nc), c = p % G.nc;
+      for (let d = 0; d < 8; d++) {
+        const rr = r + DR[d], cc = c + DC[d]; if (rr < 0 || rr >= G.nf || cc < 0 || cc >= G.nc) continue;
+        const q = rr * G.nc + cc; if (comp[q] < 0 && terra[q] && zf[q] - z[q] >= 5) { comp[q] = nComp; pila.push(q); }
+      }
+    }
+    nComp++;
+  }
+  // cel·les de cada clotada, contigües: compCel[compIni[k] .. compIni[k+1])
+  compIni = new Int32Array(nComp + 1);
+  for (const p of llista) compIni[comp[p] + 1]++;
+  for (let k = 0; k < nComp; k++) compIni[k + 1] += compIni[k];
+  compCel = new Int32Array(llista.length); const pos = compIni.slice(0, nComp);
+  for (const p of llista) compCel[pos[comp[p]]++] = p;
+  // punts de referència: es desplacen a la cel·la de més drenatge del voltant (el riu del relleu de 20 m)
+  const acc = new Float64Array(N).fill(1);
+  for (let k = 0; k < N; k++) { const i = ordre[k]; if (rcv[i] >= 0) acc[rcv[i]] += acc[i]; }
+  G.cel = {};
+  for (const [nom, [r0, c0]] of Object.entries(G.punts)) {
+    let millor = r0 * G.nc + c0;
+    for (let r = r0 - 10; r <= r0 + 10; r++) for (let c = c0 - 10; c <= c0 + 10; c++)
+      if (r >= 0 && r < G.nf && c >= 0 && c < G.nc && acc[r * G.nc + c] > acc[millor]) millor = r * G.nc + c;
+    G.cel[nom] = millor;
+  }
+  G.areaKm2 = Object.fromEntries(Object.entries(G.cel).map(([k, i]) => [k, acc[i] * A / 1e6]));
+  pluges();
+}
+
+function pluges() {
+  const nR = R.lons.length * R.lats.length, nF = R.temps.length, corr = $('corregeix').checked;
+  cumR = new Float32Array((nF + 1) * nR);           // fila 0 = abans del primer fotograma
+  for (let f = 0; f < nF; f++) { const k = corr ? FACT[f] : 1;
+    for (let r = 0; r < nR; r++) cumR[(f + 1) * nR + r] = cumR[f * nR + r] + R.mm[f][r] * k; }
+  // pluja mitjana per fotograma sobre les cel·les de terra
+  const pes = new Float64Array(nR); let tot = 0;
+  for (let i = 0; i < N; i++) if (terra[i] && ridx[i] !== 65535) { pes[ridx[i]]++; tot++; }
+  mitjana = R.temps.map((_, f) => { let s = 0; for (let r = 0; r < nR; r++) s += pes[r] * R.mm[f][r] * (corr ? FACT[f] : 1); return s / tot; });
+}
+
+function triaDurada(h) {
+  durada = h; ini = h ? Math.max(fi - h * 4 + 1, 0) : 0;
+  if (!h) fi = R.temps.length - 1;
+  marcaDurada(h); calcula();
+}
+function marcaDurada(h) {
+  durada = h;
+  for (const b of document.querySelectorAll('#durades button')) b.classList.toggle('actiu', h !== null && +b.dataset.h === h);
+}
+
+// reproducció: el final de la franja avança 15 min cada pas; amb una durada triada la franja llisca, si no s'allarga
+let rellotge = null;
+function reprodueix(on) {
+  clearTimeout(rellotge); rellotge = null;
+  $('play').textContent = on ? '⏸ Atura' : '▶ Reprodueix';
+  if (!on) return;
+  if (fi >= R.temps.length - 1) { fi = durada ? Math.min(durada * 4 - 1, R.temps.length - 1) : ini; if (durada) ini = 0; }
+  const pas = () => {
+    calculaAra();
+    if (fi >= R.temps.length - 1) return reprodueix(false);
+    fi++; if (durada) ini = Math.max(fi - durada * 4 + 1, 0);
+    rellotge = setTimeout(pas, +$('vel').value);
+  };
+  pas();
+}
+
+let pendent = false;
+function calcula() { if (!pendent) { pendent = true; requestAnimationFrame(() => { pendent = false; calculaAra(); }); } }
+
+function calculaAra() {
+  $('fi').value = fi; $('ini').value = ini;
+  const t0 = new Date(R.temps[ini] + 'Z'); t0.setUTCMinutes(t0.getUTCMinutes() - R.interval_min);
+  const t0s = t0.toISOString().slice(0, 16);
+  $('franja').textContent = `${hora(t0s)} → ${horaCurta(R.temps[fi])}`;
+  $('vini').textContent = hora(t0s); $('vfi').textContent = hora(R.temps[fi]);
+  const ia = +$('ia').value, mul = +$('mul').value, sec = $('estat').value === 'sec';
+  $('via').textContent = ia + ' mm'; $('vmul').textContent = '×' + fmt(mul);
+  const nR = R.lons.length * R.lats.length, a0 = ini * nR, a1 = (fi + 1) * nR;
+  const segons = (fi - ini + 1) * R.interval_min * 60;
+  const pluja = new Float32Array(N), escola = new Float32Array(N), V = new Float64Array(N);
+  const E = (p, i) => Math.max(p - (urba[i] ? 5 : ia), 0);
+  let volTot = 0, maxP = 0, sumP = 0, nT = 0;
+  for (let i = 0; i < N; i++) {
+    if (!terra[i] || ridx[i] === 65535) continue;
+    const pa = cumR[a0 + ridx[i]] * mul, pb = cumR[a1 + ridx[i]] * mul, p = pb - pa;
+    const e = sec ? E(p, i) : E(pb, i) - E(pa, i);
+    pluja[i] = p; escola[i] = e; V[i] = e / 1000 * A; volTot += V[i];
+    if (p > maxP) maxP = p; sumP += p; nT++;
+  }
+  // l'aigua baixa pel pendent; a la sortida d'una clotada, primer l'omple
+  const cap = new Float64Array(nComp), guard = new Float64Array(nComp);
+  for (let k = 0; k < nComp; k++) for (let j = compIni[k]; j < compIni[k + 1]; j++) cap[k] += (zf[compCel[j]] - z[compCel[j]]) / 100 * A;
+  for (let k = 0; k < N; k++) {
+    const i = ordre[k], c = comp[i], j = rcv[i];
+    if (c >= 0 && (j < 0 || comp[j] !== c)) { const g = Math.min(V[i], cap[c] - guard[c]); guard[c] += g; V[i] -= g; }
+    if (j >= 0) V[j] += V[i];
+  }
+  // nivell de l'aigua a cada clotada amb el volum guardat
+  const calat = new Float32Array(N); let volBassals = 0, areaBassals = 0;
+  for (let k = 0; k < nComp; k++) {
+    if (guard[k] < 1) continue; volBassals += guard[k];
+    let lo = 1e9, hi = -1e9;
+    for (let j = compIni[k]; j < compIni[k + 1]; j++) { lo = Math.min(lo, z[compCel[j]]); hi = Math.max(hi, zf[compCel[j]]); }
+    lo /= 100; hi /= 100;
+    for (let it = 0; it < 30; it++) {
+      const L = (lo + hi) / 2; let v = 0;
+      for (let j = compIni[k]; j < compIni[k + 1]; j++) v += Math.max(L - z[compCel[j]] / 100, 0) * A;
+      if (v > guard[k]) hi = L; else lo = L;
+    }
+    for (let j = compIni[k]; j < compIni[k + 1]; j++) { const p = compCel[j], h = lo - z[p] / 100; if (h > 0) { calat[p] = h; if (h >= 0.1) areaBassals += A; } }
+  }
+  res = { pluja, escola, V, calat, segons };
+  dibuixa();
+  radar();
+  graf();
+  // resum i comparació amb l'aforador
+  const obsQ = !EP ? null : (() => { // volum mesurat a l'aforador a la franja (sense el cabal de base d'abans de la tempesta)
+    const base = EP.q_aforador_obs[0] || 0; let v = 0;
+    EP.temps_utc.forEach((t, k) => { if (t > t0s && t <= R.temps[fi] && EP.q_aforador_obs[k] != null) v += Math.max(EP.q_aforador_obs[k] - base, 0) * EP.pas_min * 60; });
+    return v; })();
+  const fila = (a, b) => `<div class="fila"><span>${a}</span><span>${b}</span></div>`;
+  const punt = nom => res.V[G.cel[nom]];
+  $('resum').innerHTML = '<h2>Resultat de la franja</h2>' +
+    fila('Pluja mitjana / màxima', `${fmt(sumP / nT)} / ${fmt(maxP)} mm`) +
+    fila('Aigua que escola (tota la zona)', `${fmt(volTot / 1e6, 2)} hm³`) +
+    fila('Aigua retinguda a clotades', `${fmt(volBassals / 1e3, 0)} mil m³ · ${fmt(areaBassals / 1e4, 1)} ha amb > 10 cm`) +
+    fila(`Ridaura a l'aforador (${fmt(G.areaKm2.aforador, 0)} km²)`, `${fmt(punt('aforador') / segons)} m³/s de mitjana`) +
+    (obsQ === null ? '' : fila('&nbsp;&nbsp;mesurat a l\'aforador, mateixa franja', `${fmt(obsQ / segons)} m³/s`)) +
+    fila(`Ridaura al mar (${fmt(G.areaKm2.desembocadura, 0)} km²)`, `${fmt(punt('desembocadura') / segons)} m³/s`) +
+    fila(`Riera de Fenals (${fmt(G.areaKm2.fenals, 1)} km²)`, `${fmt(punt('fenals') / segons)} m³/s`) +
+    '<div class="nota" style="margin-top:4px">Cabals mitjans de la franja: la punta pot ser 2–4 vegades més alta. L\'aigua triga 1–2 h a arribar a l\'aforador, ' +
+    'per això les franges curtes surten desquadrades amb el mesurat. Fes clic al mapa per veure una cel·la.</div>';
+}
+
+const RAMPA_Q = [[0.02, [198, 219, 239, 150]], [0.1, [107, 174, 214, 210]], [0.5, [33, 113, 181, 235]], [2, [8, 81, 156, 250]], [10, [8, 48, 107, 255]], [50, [12, 12, 70, 255]]];
+const RAMPA_H = [[0.05, [252, 197, 192, 170]], [0.2, [250, 159, 181, 210]], [0.5, [221, 52, 151, 235]], [1, [174, 1, 126, 250]], [2, [73, 0, 106, 255]]];
+const RAMPA_MM = [[1, [255, 255, 204, 120]], [10, [161, 218, 180, 170]], [30, [65, 182, 196, 190]], [60, [44, 127, 184, 210]], [100, [37, 52, 148, 225]], [150, [122, 1, 119, 235]]];
+const color = (v, rampa) => { let c = null; for (const [l, col] of rampa) if (v >= l) c = col; return c; };
+
+function dibuixa() {
+  const W = G.nc * ESCALA, H = G.nf * ESCALA;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d'), img = cx.createImageData(W, H), px = img.data;
+  const pinta = (r, c, col, rad) => {
+    for (let y = r * ESCALA - rad; y < (r + 1) * ESCALA + rad; y++) for (let x = c * ESCALA - rad; x < (c + 1) * ESCALA + rad; x++) {
+      if (y < 0 || y >= H || x < 0 || x >= W) continue;
+      const o = (y * W + x) * 4; if (px[o + 3] > col[3]) continue;
+      px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = col[3];
+    }
+  };
+  const tipus = $('capa').value;
+  for (let i = 0; i < N; i++) {
+    if (!terra[i]) continue;
+    const r = Math.floor(i / G.nc), c = i % G.nc;
+    if (tipus === 'aigua') {
+      const h = res.calat[i];
+      if (h >= 0.05) { pinta(r, c, color(h, RAMPA_H), 0); continue; }
+      const q = res.V[i] / res.segons, col = color(q, RAMPA_Q);
+      if (col) pinta(r, c, col, q >= 10 ? 2 : q >= 0.5 ? 1 : 0);
+    } else {
+      const col = color(tipus === 'pluja' ? res.pluja[i] : res.escola[i], RAMPA_MM);
+      if (col) pinta(r, c, col, 0);
+    }
+  }
+  cx.putImageData(img, 0, 0);
+  const url = cv.toDataURL();
+  if (capa) capa.setUrl(url); else capa = L.imageOverlay(url, G.limits, { pane: 'aigua', interactive: false, opacity: +$('opac').value }).addTo(mapa);
+  if (!marcadors.length) for (const [nom, txt] of [['aforador', 'Aforador de Santa Cristina'], ['desembocadura', 'Desembocadura del Ridaura'], ['fenals', 'Riera de Fenals']])
+    marcadors.push(L.circleMarker(aLatLng(G.cel[nom]), { radius: 6, color: '#fff', weight: 2, fillColor: '#d35400', fillOpacity: 1 }).bindTooltip(txt).addTo(mapa));
+  const ll = (rampa, f) => rampa.map(([l, c]) => `<span style="background:rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})"></span>${f(l)}`).join('');
+  $('llegenda').innerHTML = tipus === 'aigua'
+    ? `Cabal mitjà (m³/s):${ll(RAMPA_Q, v => '>' + fmt(v, v < 0.1 ? 2 : v < 1 ? 1 : 0))}<br>Aigua embassada (m):${ll(RAMPA_H, v => '>' + fmt(v, v < 1 ? 2 : 0))}`
+    : `mm:${ll(RAMPA_MM, v => '>' + v)}`;
+}
+
+
+const RAMPA_RATE = [[1, [198, 219, 239, 200]], [5, [66, 146, 198, 230]], [15, [44, 162, 95, 240]], [30, [254, 196, 79, 245]], [50, [240, 59, 32, 250]], [80, [122, 1, 119, 255]]];
+const RAMPA_ACUM = [[5, [198, 219, 239, 200]], [25, [66, 146, 198, 230]], [50, [44, 162, 95, 240]], [100, [254, 196, 79, 245]], [150, [240, 59, 32, 250]], [200, [122, 1, 119, 255]], [250, [40, 0, 40, 255]]];
+function radar() {
+  const tipus = $('radar').value;
+  if (tipus === 'cap') { if (capaRadar) { mapa.removeLayer(capaRadar); capaRadar = null; } $('rllegenda').innerHTML = ''; return; }
+  const nx = R.lons.length, ny = R.lats.length, nR = nx * ny, mul = +$('mul').value, corr = $('corregeix').checked;
+  const cv = document.createElement('canvas'); cv.width = nx; cv.height = ny;
+  const cx = cv.getContext('2d'), img = cx.createImageData(nx, ny);
+  const rampa = tipus === 'inst' ? RAMPA_RATE : RAMPA_ACUM;
+  for (let r = 0; r < nR; r++) {
+    const v = tipus === 'inst' ? R.mm[fi][r] * (corr ? FACT[fi] : 1) * mul * 60 / R.interval_min
+                               : (cumR[(fi + 1) * nR + r] - cumR[ini * nR + r]) * mul;
+    const col = color(v, rampa); if (!col) continue;
+    const fila = ny - 1 - Math.floor(r / nx), o = (fila * nx + r % nx) * 4;   // les latituds van de sud a nord
+    img.data.set(col, o);
+  }
+  cx.putImageData(img, 0, 0);
+  const m = R.pas_graus / 2, lim = [[R.lats[0] - m, R.lons[0] - m], [R.lats[ny - 1] + m, R.lons[nx - 1] + m]];
+  const url = cv.toDataURL();
+  if (capaRadar) capaRadar.setUrl(url);
+  else { capaRadar = L.imageOverlay(url, lim, { pane: 'radar', interactive: false, opacity: +$('ropac').value, className: 'pixelat' }).addTo(mapa); }
+  const ll = rampa.map(([l, c]) => `<span style="background:rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})"></span>>${l}`).join('');
+  $('rllegenda').innerHTML = (tipus === 'inst' ? `Intensitat a les ${horaCurta(R.temps[fi])} (mm/h):` : 'Acumulat de la franja (mm):') + ll;
+}
+
+// cel·la ↔ mapa amb la mateixa correspondència lineal que la imatge superposada
+function aLatLng(i) {
+  const [[s, w], [n, e]] = G.limits, r = Math.floor(i / G.nc) + 0.5, c = i % G.nc + 0.5;
+  const p0 = mapa.project([n, w], 0), p1 = mapa.project([s, e], 0);
+  return mapa.unproject([p0.x + (p1.x - p0.x) * c / G.nc, p0.y + (p1.y - p0.y) * r / G.nf], 0);
+}
+function aCel(ll) {
+  const [[s, w], [n, e]] = G.limits, p = mapa.project(ll, 0), p0 = mapa.project([n, w], 0), p1 = mapa.project([s, e], 0);
+  const c = Math.floor((p.x - p0.x) / (p1.x - p0.x) * G.nc), r = Math.floor((p.y - p0.y) / (p1.y - p0.y) * G.nf);
+  return r < 0 || r >= G.nf || c < 0 || c >= G.nc ? -1 : r * G.nc + c;
+}
+mapa.on('click', ev => {
+  if (!res) return; const i = aCel(ev.latlng); if (i < 0 || !terra[i]) return;
+  // la cel·la de més cabal del voltant immediat, per no haver d'encertar el fil d'1 cel·la
+  let m = i; const r0 = Math.floor(i / G.nc), c0 = i % G.nc;
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) { const j = r * G.nc + c; if (j >= 0 && j < N && res.V[j] > res.V[m]) m = j; }
+  const q = res.V[m] / res.segons, h = res.calat[i];
+  L.popup().setLatLng(ev.latlng).setContent(
+    `<b>Cota ${fmt(z[i] / 100, 1)} m</b>${urba[i] ? ' · construït' : ''}<br>Pluja de la franja: ${fmt(res.pluja[i])} mm<br>` +
+    `Escola: ${fmt(res.escola[i])} mm<br>Hi passa: ${fmt(res.V[m] / 1e3, 1)} mil m³ (${fmt(q, q < 1 ? 2 : 1)} m³/s de mitjana)` +
+    (h >= 0.01 ? `<br><b>Aigua embassada: ${fmt(h, 2)} m</b>` : '') +
+    (zf[i] - z[i] >= 5 ? `<br>Clotada sense sortida de fins a ${fmt((zf[i] - z[i]) / 100, 2)} m` : '')).openOn(mapa);
+});
+
+function graf() {
+  const cv = $('graf'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+  const nF = mitjana.length, mx = Math.max(...mitjana) * 1.1, ample = (W - 30) / nF, base = H - 16;
+  cx.fillStyle = '#eef3f8'; cx.fillRect(30 + ini * ample, 0, (fi - ini + 1) * ample, base);
+  mitjana.forEach((v, f) => { cx.fillStyle = f >= ini && f <= fi ? '#2171b5' : '#a8c4de'; const h = v / mx * (base - 4); cx.fillRect(30 + f * ample + 0.5, base - h, Math.max(ample - 1, 1), h); });
+  cx.fillStyle = '#5b6b7b'; cx.font = '10px system-ui'; cx.textAlign = 'right';
+  for (const v of [0, Math.round(mx / 2), Math.round(mx)]) cx.fillText(v, 26, base - v / mx * (base - 4) + 3);
+  cx.textAlign = 'center';
+  const cada = nF > 200 ? 24 : nF > 100 ? 6 : 3, ultim = { x: -99 };
+  R.temps.forEach((t, f) => { const x = 30 + (f + 0.5) * ample; if (t.endsWith(':00') && +t.slice(11, 13) % cada === 0 && x - ultim.x > 34) {
+    cx.fillText(cada >= 24 ? new Date(t + 'Z').toLocaleDateString('ca-ES', { day: 'numeric', month: 'numeric' }) : horaCurta(t), x, H - 3); ultim.x = x; } });
+  cx.textAlign = 'left'; cx.fillText('mm', 0, 9);
+}
+function arrossega() {
+  const cv = $('graf'); let des = null;
+  const f = ev => { const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - cv.getBoundingClientRect().left;
+    return Math.min(Math.max(Math.floor((x - 30) / ((cv.clientWidth - 30) / R.temps.length)), 0), R.temps.length - 1); };
+  const mou = ev => { if (des === null) return; const k = f(ev); ini = Math.min(des, k); fi = Math.max(des, k); calcula(); };
+  cv.addEventListener('mousedown', ev => { des = f(ev); marcaDurada(null); mou(ev); });
+  cv.addEventListener('touchstart', ev => { des = f(ev); marcaDurada(null); mou(ev); ev.preventDefault(); }, { passive: false });
+  window.addEventListener('mousemove', mou); cv.addEventListener('touchmove', mou);
+  window.addEventListener('mouseup', () => des = null); cv.addEventListener('touchend', () => des = null);
+  window.addEventListener('resize', () => res && graf());
+}
+</script>
+<script src="nav.js"></script>
+</body>
+</html>

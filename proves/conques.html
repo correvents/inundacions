@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<script src="proves.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Conques de Catalunya</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0}
+
+/* Layout: mapa a tota l'amplada, panell lateral (a sota en mòbil) amb la conca triada */
+:root{
+  --bg:#f3f5f6; --panel:#ffffff; --fg:#17232b; --muted:#5c6b75; --line:#c9d2d8;
+  --conca:#dfe6ea; --conca-b:#9aa9b3; --riu:#3d7fb8; --rier:#08306b;
+  --sel:#0b6e66; --avall:#2459a8; --amunt:#e0a23a; --poble:#c0392b;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1519; --panel:#172026; --fg:#e4ebef; --muted:#93a3ad; --line:#2c3a43;
+  --conca:#1f2b33; --conca-b:#3d4f5a; --riu:#5b9bd5; --rier:#8ec5ff;
+  --sel:#2bb3a6; --avall:#6c9ef0; --amunt:#e6b04f; --poble:#ff6b5a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1519; --panel:#172026; --fg:#e4ebef; --muted:#93a3ad; --line:#2c3a43;
+  --conca:#1f2b33; --conca-b:#3d4f5a; --riu:#5b9bd5; --rier:#8ec5ff;
+  --sel:#2bb3a6; --avall:#6c9ef0; --amunt:#e6b04f; --poble:#ff6b5a; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px;box-sizing:border-box}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);gap:16px;height:100%;min-height:520px}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px}
+h1{font-size:20px;font-weight:600;margin:0;text-wrap:balance}
+.sub{color:var(--muted);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-left:auto}
+.seg button{font:500 13px var(--sans);background:var(--panel);color:var(--fg);border:0;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--sel);color:var(--panel)}
+.seg button:focus-visible{outline:2px solid var(--avall);outline-offset:-2px}
+.mapa{position:relative;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#lmapa{position:absolute;inset:0;background:var(--panel)}
+.leaflet-container{font-family:var(--sans)}
+.poble{background:none;border:0;box-shadow:none;font:600 12px var(--sans);color:#17232b;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.poble::before{display:none}
+.op{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}.op input{flex:1}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0;overflow:auto}
+.lbl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.big{font:500 22px var(--mono);font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0}
+dt{color:var(--muted)} dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.ll{display:flex;flex-direction:column;gap:6px}
+.ll span{display:flex;align-items:center;gap:8px}
+.ll[hidden]{display:none}
+.sw{width:14px;height:14px;border-radius:3px;flex:none}
+.cami{font-family:var(--mono);font-size:12px;line-height:1.6;color:var(--muted);word-break:break-word}
+.hint{color:var(--muted);font-size:13px;line-height:1.5}
+.leaflet-relleu-pane img{image-rendering:pixelated}
+.seg.vista{margin-left:0;display:flex}.seg.vista button{flex:1;padding:6px 8px}
+.relleu{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0;display:flex;flex-direction:column;gap:8px}
+.relleu legend{padding:0 4px}.relleu label{display:flex;align-items:center;gap:8px;cursor:pointer}
+@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 60vh auto;height:auto}.seg{margin-left:0}}
+</style>
+</head>
+<body>
+<div style="position:sticky;top:0;z-index:9999;background:#b45309;color:#fff;font:600 13px system-ui;padding:4px 10px;text-align:center">WEB DE PROVES (branca proves) · <a href="../index.html" style="color:#fff">web principal</a></div>
+
+<div class="app">
+  <header>
+    <h1>Conques de Catalunya</h1>
+    <span class="sub">Calculades amb el MDT de l'IGN (reixa de 100 m). Clica una conca per veure cap on drena.</span>
+    <div class="seg" role="group" aria-label="Mida de conca">
+      <button id="b25" aria-pressed="true">Tall a 25 km²</button>
+      <button id="b100" aria-pressed="false">Tall a 100 km²</button>
+    </div>
+  </header>
+  <div class="mapa" id="mapa">
+    <div id="lmapa" aria-label="Mapa de conques"></div>
+  </div>
+  <aside id="info">
+    <div class="ll">
+      <span><i class="sw" style="background:var(--sel)"></i>Conca triada</span>
+      <span><i class="sw" style="background:color-mix(in srgb,var(--avall) 60%,var(--conca))"></i>Aigües avall, fins al mar</span>
+      <span><i class="sw" style="background:color-mix(in srgb,var(--amunt) 55%,var(--conca))"></i>Aigües amunt (li porten aigua)</span>
+    </div>
+    <div>
+      <div class="lbl" style="margin-bottom:6px">Com es pinten les conques</div>
+      <div class="seg vista" role="group" aria-label="Com es pinten les conques">
+        <button data-v="drenatge" aria-pressed="false" title="Conca triada, aigües amunt i aigües avall pintades">Drenatge</button>
+        <button data-v="relleu" aria-pressed="true" title="Conca triada només amb el contorn; la resta s'aclareix en apropar-se">Relleu</button>
+        <button data-v="contorns" aria-pressed="false" title="Només els contorns de totes les conques, sense emplenat">Contorns</button>
+      </div>
+    </div>
+    <fieldset class="relleu" id="relleu">
+      <legend class="lbl">Relleu de la conca triada (MDT 5 m)</legend>
+      <div class="seg vista" role="group" aria-label="Càlcul del relleu" id="relMode">
+        <button data-m="terreny" aria-pressed="false" title="Només el terreny: l'aigua passa per on passaria sense edificis">Terreny sol</button>
+        <button data-m="edificis" aria-pressed="true" title="Els edificis del Cadastre fan d'obstacle: l'aigua va pels carrers i s'acumula a places i patis">Amb edificis</button>
+      </div>
+      <label><input type="checkbox" id="kRier" checked> Rieretes (conca &gt; 0,05 km²)</label>
+      <label><input type="checkbox" id="kZb" checked> Zones baixes i depressions</label>
+      <div class="ll" id="llZb" hidden>
+        <span><i class="sw" style="background:rgb(198,219,239)"></i>A menys de 2 m del llit</span>
+        <span><i class="sw" style="background:rgb(107,174,214)"></i>A menys d'1 m del llit</span>
+        <span><i class="sw" style="background:rgb(33,113,181)"></i>A menys de 0,5 m del llit</span>
+        <span><i class="sw" style="background:rgb(128,0,128)"></i>Depressió sense sortida (&gt; 0,3 m)</span>
+      </div>
+      <label><input type="checkbox" id="kSot" checked> Edificis amb soterrani (Cadastre)</label>
+      <div class="ll" id="llSot" hidden>
+        <span><i class="sw" style="background:rgb(253,174,97)"></i>Amb plantes sota rasant</span>
+        <span><i class="sw" style="background:rgb(215,25,28)"></i>Amb soterrani i tocant (≤ 10 m) una zona a menys d'1 m del llit o una depressió</span>
+      </div>
+      <label><input type="checkbox" id="kCob"> Cobertes del sòl (ICGC 2024)</label>
+      <div class="ll" id="llCob" hidden></div>
+      <label><input type="checkbox" id="kPas"> Passos de torrentets sota vies</label>
+      <div class="ll" id="llPas" hidden>
+        <span><i class="sw" style="background:rgb(215,25,28);border-radius:50%"></i>Terraplè que, si el pas es tapa, vessa per sobre la via</span>
+        <span><i class="sw" style="background:rgb(253,141,60);border-radius:50%"></i>Terraplè que fa llac però no vessa per la via</span>
+        <span><i class="sw" style="background:rgb(65,182,196);opacity:.6"></i>Llac que es forma si el pas es tapa</span>
+        <span><i class="sw" style="background:rgb(120,120,120);border-radius:50%"></i>Gual: el torrentet passa per sobre la via</span>
+        <span><i class="sw" style="background:#fff;border:2px solid #111;border-radius:50%"></i>Vora negra: obra de drenatge a OSM</span>
+      </div>
+      <label><input type="checkbox" id="kSol"> Grups hidrològics de sòl</label>
+      <select id="solVar" hidden><option value="litologia">De la litologia (IGME 1:200.000)</option><option value="mapa">SoilGrids, 0-60 cm + roca</option><option value="mapa-sup">SoilGrids, 0-30 cm</option></select>
+      <div class="ll" id="llSol" hidden>
+        <span><i class="sw" style="background:rgb(255,237,160)"></i>A: sorrenc, infiltra molt</span>
+        <span><i class="sw" style="background:rgb(161,217,155)"></i>B: textura mitjana</span>
+        <span><i class="sw" style="background:rgb(65,171,93)"></i>C: llimós o argilós</span>
+        <span><i class="sw" style="background:rgb(0,90,50)"></i>D: argilós o roca a menys de 50 cm</span>
+      </div>
+      <p class="hint" id="relInfo" style="margin:0"></p>
+      <p class="hint" id="cobInfo" style="margin:0"></p>
+      <p class="hint" id="pasInfo" style="margin:0"></p>
+      <p class="hint" id="solInfo" style="margin:0"></p>
+    </fieldset>
+    <label class="op">Opacitat de les conques <input type="range" id="op" min="0" max="100" value="35"></label>
+    <p class="hint" style="margin:0">Mapa de fons i noms de llocs: selector a dalt a la dreta del mapa (també «Sense mapa»).</p>
+    <div id="det"><p class="hint">Carregant conques…</p></div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="fons.js"></script>
+<script>
+const POBLES=[["Platja d'Aro",3.067,41.817],["Granollers",2.288,41.608],["Cabrera de Mar",2.396,41.527]];
+const fmt=n=>n.toLocaleString("ca-ES",{maximumFractionDigits:1});
+const f2=n=>n.toLocaleString("ca-ES",{maximumFractionDigits:2});
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let dades={}, mida="25", sel=null, rius, capaC=null, capaR=null;
+
+const mapa=L.map("lmapa",{zoomSnap:.5}).setView([41.7,1.75],8);
+const F=fonsMapa(mapa,"Topogràfic","Conques: MDT IGN");
+mapa.on("baselayerchange",()=>pinta());
+POBLES.forEach(([n,lo,la])=>L.circleMarker([la,lo],{radius:5,color:"#fff",weight:1.5,fillColor:css("--poble"),fillOpacity:1,interactive:false})
+  .bindTooltip(n,{permanent:true,direction:"right",className:"poble",offset:[6,0]}).addTo(mapa));
+const op=document.getElementById("op");
+op.oninput=()=>pinta();
+
+function prepara(fc){
+  const byId=new Map(), fills=new Map();
+  fc.features.forEach(f=>{byId.set(f.properties.id,f);});
+  fc.features.forEach(f=>{const a=f.properties.avall;if(a!=null){if(!fills.has(a))fills.set(a,[]);fills.get(a).push(f.properties.id)}});
+  return {fc,byId,fills};
+}
+function dibuixa(){
+  const d=dades[mida];
+  if(capaC) mapa.removeLayer(capaC);
+  capaC=L.geoJSON(d.fc,{onEachFeature:(f,l)=>{l.on("click",()=>tria(f.properties.id));l.bindTooltip(`${fmt(f.properties.km2)} km²`,{sticky:true})}}).addTo(mapa);
+  if(!capaR) capaR=L.geoJSON(rius,{style:{color:css("--riu"),weight:1.2,opacity:.85},interactive:false}).addTo(mapa);
+  capaR.bringToFront();
+  pinta();
+}
+function tria(id){sel=id;pinta();relleu();if(typeof cobertes==="function")cobertes();if(typeof passos==="function")passos();if(typeof sols==="function")sols()}
+// Capes de relleu calculades al servidor (scripts/mdt_cat.py), una carpeta per conca del tall de 100 km²
+let relIdx=null, capaRier=null, capaZb=null, capaSot=null, relConca=null;
+const kSot=document.getElementById("kSot");
+const kRier=document.getElementById("kRier"), kZb=document.getElementById("kZb"), relInfo=document.getElementById("relInfo");
+// també al selector de capes del mapa (a dalt a la dreta), sincronitzat amb les caselles
+{const pr=mapa.createPane("relleu");pr.style.zIndex=450;pr.style.pointerEvents="none"} // no tapa els clics a les conques
+const gR=L.layerGroup().addTo(mapa), gZ=L.layerGroup().addTo(mapa), gS=L.layerGroup().addTo(mapa);
+F.ctl.addOverlay(gZ,"Zones baixes i depressions (conca triada)");
+F.ctl.addOverlay(gR,"Rieretes > 0,05 km² (conca triada)");
+F.ctl.addOverlay(gS,"Edificis amb soterrani (conca triada)");
+// contorns oficials dels edificis del Cadastre (WMS INSPIRE): els soterranis surten de la mateixa font i hi encaixen
+// exactament; el mapa topogràfic de l'ICGC dibuixa els edificis pel seu compte i pot diferir 1-3 m
+{const pc=mapa.createPane("cadastre");pc.style.zIndex=455;pc.style.pointerEvents="none"}
+const cadWms=L.tileLayer.wms("https://ovc.catastro.meh.es/cartografia/INSPIRE/spadgcwms.aspx",
+  {layers:"BU.Building",format:"image/png",transparent:true,version:"1.3.0",minZoom:16,maxZoom:20,pane:"cadastre",attribution:"© Dirección General del Catastro"});
+F.ctl.addOverlay(cadWms,"Contorns dels edificis del Cadastre (zoom ≥ 16)");
+kSot.onchange=()=>{kSot.checked?(gS.addTo(mapa),cadWms.addTo(mapa)):(mapa.removeLayer(gS),mapa.removeLayer(cadWms));relleu()};
+if(kSot.checked) cadWms.addTo(mapa);
+kRier.onchange=()=>{kRier.checked?gR.addTo(mapa):mapa.removeLayer(gR);relleu()};
+kZb.onchange=()=>{kZb.checked?gZ.addTo(mapa):mapa.removeLayer(gZ);relleu()};
+mapa.on("overlayadd overlayremove",e=>{if(e.layer===gR||e.layer===gZ||e.layer===gS){kRier.checked=mapa.hasLayer(gR);kZb.checked=mapa.hasLayer(gZ);kSot.checked=mapa.hasLayer(gS);relleu()}});
+// dos càlculs: terreny sol (data/catalunya/relleu) i amb els edificis del Cadastre (data/catalunya/relleu_edificis)
+let relMode="edificis"; try{relMode=localStorage.getItem("conques_relleu")||relMode}catch(e){}
+const relDir=()=>relMode==="edificis"?"../data/catalunya/relleu_edificis":"../data/catalunya/relleu";
+const idxs={};
+function carregaIdx(){
+  d3.selectAll("#relMode button").attr("aria-pressed",function(){return this.dataset.m===relMode});
+  document.getElementById("kSot").parentNode.style.display=relMode==="edificis"?"":"none";
+  const m=relMode; relConca="__"; // força a tornar a carregar les capes
+  if(idxs[m]){relIdx=idxs[m];relleu();return}
+  relIdx=null; d3.json(relDir()+"/index.json").then(j=>{idxs[m]=j}).catch(()=>{idxs[m]={conques:{}}}).then(()=>{if(relMode===m){relIdx=idxs[m];relleu()}});
+}
+d3.selectAll("#relMode button").on("click",function(){relMode=this.dataset.m;try{localStorage.setItem("conques_relleu",relMode)}catch(e){}carregaIdx()});
+carregaIdx();
+function conca100(){ // conca del tall de 100 km² on cau la triada (en el tall de 25, la que conté la seva sortida)
+  if(sel==null||!dades["100"]) return null;
+  if(mida==="100") return sel;
+  const g=dades[mida].byId.get(sel); if(!g) return null;
+  // vota la conca de 100 km² que conté més punts interiors de la triada (vèrtexs acostats al centre)
+  const ring=g.geometry.type==="Polygon"?g.geometry.coordinates[0]:g.geometry.coordinates[0][0];
+  const cx=ring.reduce((s,p)=>s+p[0],0)/ring.length, cy=ring.reduce((s,p)=>s+p[1],0)/ring.length;
+  const pas=Math.max(1,Math.floor(ring.length/25)), vots=new Map();
+  for(let k=0;k<ring.length;k+=pas){const pt=[ring[k][0]+(cx-ring[k][0])*.25,ring[k][1]+(cy-ring[k][1])*.25];
+    if(!dinsF(g,pt)) continue;
+    const f=dades["100"].fc.features.find(f=>dinsF(f,pt)); if(f) vots.set(f.properties.id,(vots.get(f.properties.id)||0)+1)}
+  let mill=null,n=0; vots.forEach((v,k)=>{if(v>n){n=v;mill=k}});
+  return mill;
+}
+function rierCapa(j){
+  const e=j.escala, lin=[];
+  j.trams.forEach(t=>{const o=t[0],a=t[1]/100;let x=0,y=0;const ll=[];for(let k=2;k<t.length;k+=2){x+=t[k];y+=t[k+1];ll.push([y/e,x/e])}
+    lin.push(L.polyline(ll,{renderer:rend,interactive:false,color:css("--rier"),weight:Math.max(.8,o*.8),opacity:.95}))});
+  return L.featureGroup(lin);
+}
+const rend=L.canvas({padding:.3,pane:"relleu"});
+// soterranis: polígons del Cadastre (enters a 1e-6 °), taronja; vermell si toquen (≤ 10 m) una zona baixa
+function sotCapa(j){
+  const e=j.escala, col=["","rgb(253,174,97)","rgb(215,25,28)"], pols=[];
+  j.edificis.forEach(b=>{const an=b.slice(2).map(c=>{let x=0,y=0;const ll=[];for(let k=0;k<c.length;k+=2){x+=c[k];y+=c[k+1];ll.push([y/e,x/e])}return ll});
+    pols.push(L.polygon(an,{renderer:rend,interactive:false,stroke:false,fillColor:col[b[0]],fillOpacity:.9}))});
+  return L.featureGroup(pols);
+}
+function relleu(){
+  if(!relIdx) return;
+  const id=conca100(), nom=id==null?null:"c"+String(id).padStart(3,"0"), r=nom&&relIdx.conques[nom];
+  document.getElementById("llZb").hidden=!kZb.checked;
+  document.getElementById("llSot").hidden=!kSot.checked;
+  if(nom!==relConca){gR.clearLayers();gZ.clearLayers();gS.clearLayers();capaRier=capaZb=capaSot=null;relConca=nom}
+  if(!kRier.checked&&capaRier){gR.clearLayers();capaRier=null}
+  if(!kZb.checked&&capaZb){gZ.clearLayers();capaZb=null}
+  if(!kSot.checked&&capaSot){gS.clearLayers();capaSot=null}
+  if(capaC) capaC.setStyle(estil);
+  if(!kRier.checked&&!kZb.checked&&!kSot.checked){relInfo.textContent="";return}
+  if(id==null){relInfo.textContent="Tria una conca al mapa.";return}
+  if(!r){relInfo.textContent=`La conca ${id} encara no té el relleu calculat${relMode==="edificis"?" amb edificis":""}.`;return}
+  relInfo.textContent=`Conca ${id} (tall de 100 km²): ${r.trams.toLocaleString("ca-ES")} trams de rierata; zones a menys d'1 m del llit: ${fmt(r.km2["2"]+r.km2["3"])} km²; depressions: ${fmt(r.km2["4"])} km².`+(r.soterranis&&r.soterranis.km2?` Soterranis: ${f2(r.soterranis.km2)} km², ${f2(r.soterranis.km2_tocant_zona_baixa)} km² tocant zones baixes.`:"");
+  if(relMode==="edificis"&&kSot.checked&&!capaSot&&r.soterranis&&r.soterranis.km2){const n=nom;capaSot=L.layerGroup().addTo(gS);
+    d3.json(`${relDir()}/${nom}/soterranis.json`).then(j=>{if(relConca!==n||!kSot.checked||!capaSot)return;sotCapa(j).addTo(capaSot)})}
+  if(kZb.checked&&!capaZb){capaZb=L.imageOverlay(`${relDir()}/${nom}/zones_baixes.png`,r.limits,{opacity:.8,interactive:false,pane:"relleu"}).addTo(gZ)}
+  if(kRier.checked&&!capaRier){const n=nom;d3.json(`${relDir()}/${nom}/rieretes.json`).then(j=>{if(relConca!==n||!kRier.checked||capaRier)return;capaRier=rierCapa(j).addTo(gR)})}
+}
+// Cobertes del sòl (scripts/cobertes.py): mapa de l'ICGC a la reixa de l'MDT, agrupat; cada grup porta la seva
+// rugositat (n de Manning) i infiltració (número de corba) a la simulació 2D
+const kCob=document.getElementById("kCob"), cobInfo=document.getElementById("cobInfo"), gC=L.layerGroup();
+F.ctl.addOverlay(gC,"Cobertes del sòl (conca triada)");
+let cobIdx=null, capaCob=null, cobConca=null;
+d3.json("../data/catalunya/cobertes/index.json").then(j=>{cobIdx=j;
+  document.getElementById("llCob").innerHTML=Object.entries(j.grups).map(([k,g])=>`<span title="n de Manning ${g.n}; número de corba ${g.cn}"><i class="sw" style="background:rgb(${g.color})"></i>${g.nom}</span>`).join("");
+  cobertes()}).catch(()=>{cobIdx={conques:{}}});
+kCob.onchange=()=>{kCob.checked?gC.addTo(mapa):mapa.removeLayer(gC);cobertes()};
+mapa.on("overlayadd overlayremove",e=>{if(e.layer===gC){kCob.checked=mapa.hasLayer(gC);cobertes()}});
+function cobertes(){
+  document.getElementById("llCob").hidden=!kCob.checked;
+  const id=conca100(), nom=id==null?null:"c"+String(id).padStart(3,"0");
+  if(nom!==cobConca||!kCob.checked){gC.clearLayers();capaCob=null;cobConca=nom}
+  if(!kCob.checked||!cobIdx){cobInfo.textContent="";return}
+  if(id==null){cobInfo.textContent="";return}
+  const r=cobIdx.conques[nom];
+  if(!r){cobInfo.textContent=`La conca ${id} encara no té les cobertes calculades.`;return}
+  const tot=Object.values(r.km2).reduce((a,b)=>a+b,0), g=cobIdx.grups;
+  const top=Object.entries(r.km2).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`${g[k].nom.toLowerCase()} ${Math.round(100*v/tot)} %`).join(", ");
+  cobInfo.textContent=`Cobertes: ${top}. n de Manning mitjana ${r.n_manning_mitja}, número de corba mitjà ${r.cn_mitja}. Font: ${cobIdx.font}.`;
+  if(!capaCob){capaCob=L.imageOverlay(`../data/catalunya/cobertes/${nom}/cobertes.png`,r.limits,{opacity:.75,interactive:false,pane:"relleu"}).addTo(gC)}
+}
+// Passos de torrentets sota carreteres i vies de tren (scripts/passos_cat.py): depressió de l'MDT 5 m tocant una via
+// d'OSM = terraplè amb pas; llac si es tapa; guals on el torrentet travessa la via a nivell. Clicables (fitxa).
+{const pp=mapa.createPane("passos");pp.style.zIndex=460}
+const kPas=document.getElementById("kPas"), pasInfo=document.getElementById("pasInfo"), gP=L.layerGroup();
+F.ctl.addOverlay(gP,"Passos de torrentets sota vies (conca triada)");
+let pasIdx=null, pasConca=null, capaPas=null;
+d3.json("../data/catalunya/passos/index.json").then(j=>{pasIdx=j;passos()}).catch(()=>{pasIdx={conques:{}}});
+kPas.onchange=()=>{kPas.checked?gP.addTo(mapa):mapa.removeLayer(gP);passos()};
+mapa.on("overlayadd overlayremove",e=>{if(e.layer===gP){kPas.checked=mapa.hasLayer(gP);passos()}});
+const VIA={motorway:"autopista",motorway_link:"enllaç d'autopista",trunk:"autovia",trunk_link:"enllaç d'autovia",primary:"carretera principal",
+  secondary:"carretera secundària",tertiary:"carretera local",tertiary_link:"enllaç",unclassified:"camí asfaltat",residential:"carrer",
+  living_street:"carrer de vianants",tren:"via de tren"};
+const nv=n=>n==null?"–":n.toLocaleString("ca-ES",{maximumFractionDigits:2});
+function fitxaPas(p){
+  const via=(VIA[p.via]||p.via||"via")+(p.nom?` (${p.nom})`:"");
+  if(p.tipus==="gual") return `<b>Gual ${p.id}</b><br>El torrentet travessa ${via} a nivell, sense pas a sota.<br>Conca que hi drena: ${nv(p.conca_km2)} km²`+(p.obra_osm?"<br>OSM hi marca una obra de drenatge a prop.":"");
+  const e=p.escenaris||{}, t=e.tapat||{};
+  return `<b>Pas ${p.id}</b> sota ${via}<br>Conca que hi drena: ${nv(p.conca_km2)} km²<br>`+
+   `Si es tapa fa un llac de ${nv(p.llac_m3)} m³ (${nv(p.llac_m2)} m², fins a ${nv(p.prof_m)} m de fondària)`+
+   (p.vessa_per_la_via?` i <b>vessa per sobre la via</b> amb ${nv(t.vessa_amb_escolament_mm)} mm d'escolament a la conca.`:`; no vessa per la via.`)+
+   (e.obert&&e.obert.q_m3s!=null?`<br>Cabal de disseny T100 (5.2-IC): ${nv(e.obert.q_m3s)} m³/s obert, ${nv(e.mig_tapat&&e.mig_tapat.q_m3s)} m³/s mig tapat`+(e.obert.tc_h?`; temps de concentració ${nv(e.obert.tc_h)} h`:""):"")+
+   `<br>${p.obra_osm?"OSM hi marca una obra de drenatge.":"OSM no hi marca cap obra de drenatge."}`+
+   `<br><span style="opacity:.7">MDT 5 m en metres enters: terraplens de menys d'1 m no surten.</span>`;
+}
+function passos(){
+  document.getElementById("llPas").hidden=!kPas.checked;
+  const id=conca100(), nom=id==null?null:"c"+String(id).padStart(3,"0");
+  if(nom!==pasConca||!kPas.checked){gP.clearLayers();capaPas=null;pasConca=nom}
+  if(capaC) capaC.setStyle(estil);
+  if(!kPas.checked||!pasIdx||id==null){pasInfo.textContent="";return}
+  const r=pasIdx.conques[String(id)];
+  if(!r||r.passos==null){pasInfo.textContent=r?`La conca ${id} no té vies.`:`La conca ${id} encara no té els passos calculats.`;return}
+  pasInfo.textContent=`Passos (conca ${id}): ${r.passos} terraplens amb pas, ${r.vessen_per_la_via} vessen per la via si es tapen; ${r.guals} guals. Obres de drenatge d'OSM sota via trobades: ${r.obres_osm_trobades} de ${r.obres_osm_sota_via}.`;
+  if(capaPas) return;
+  const n=nom; capaPas=L.layerGroup().addTo(gP);
+  d3.json(`../data/catalunya/passos/${nom}.geojson`).then(j=>{if(pasConca!==n||!kPas.checked||!capaPas)return;
+    const rp=L.canvas({padding:.3,pane:"passos"}), ordre=f=>f.geometry.type!=="Point"?0:f.properties.tipus==="gual"?1:2;
+    j.features.sort((a,b)=>ordre(a)-ordre(b));
+    L.geoJSON(j,{renderer:rp,
+      style:f=>f.geometry.type==="Point"?{}:{stroke:false,fillColor:"rgb(65,182,196)",fillOpacity:.55,interactive:false},
+      pointToLayer:(f,ll)=>{const p=f.properties,g=p.tipus==="gual";
+        return L.circleMarker(ll,{renderer:rp,radius:g?3.5:5.5,weight:p.obra_osm?2:1,color:p.obra_osm?"#111":"#fff",
+          fillColor:g?"rgb(120,120,120)":p.vessa_per_la_via?"rgb(215,25,28)":"rgb(253,141,60)",fillOpacity:.95})},
+      onEachFeature:(f,l)=>{if(f.geometry.type==="Point")l.bindPopup(fitxaPas(f.properties),{maxWidth:280})}
+    }).addTo(capaPas)}).catch(()=>{pasInfo.textContent=`No s'han pogut carregar els passos de la conca ${id}.`});
+}
+// Grups hidrològics de sòl (scripts/sols.py): un sol PNG per a tot Catalunya; a la simulació 2D és opcional (--grup-sol mapa)
+const kSol=document.getElementById("kSol"), solInfo=document.getElementById("solInfo"), gSol=L.layerGroup();
+F.ctl.addOverlay(gSol,"Grups hidrològics de sòl");
+let solRes=null, capaSol=null, solCapaVar=null;
+const solVar=document.getElementById("solVar");
+d3.json("../data/catalunya/sols/resum.json").then(j=>{solRes=j;sols()}).catch(()=>{});
+kSol.onchange=()=>{kSol.checked?gSol.addTo(mapa):mapa.removeLayer(gSol);sols()};
+solVar.onchange=()=>sols();
+mapa.on("overlayadd overlayremove",e=>{if(e.layer===gSol){kSol.checked=mapa.hasLayer(gSol);sols()}});
+function sols(){
+  document.getElementById("llSol").hidden=solVar.hidden=!kSol.checked;
+  if(!kSol.checked){solInfo.textContent="";return}
+  if(!solRes){solInfo.textContent="El mapa de grups de sòl encara no està calculat.";return}
+  const v=solVar.value, vv=(solRes.variants||{})[v]||{png:v==="mapa-sup"?"grups_sup.png":"grups.png",limits:solRes.limits,font:solRes.font};
+  if(v!==solCapaVar){gSol.clearLayers();capaSol=null;solCapaVar=v}
+  if(!capaSol){capaSol=L.imageOverlay(`../data/catalunya/sols/${vv.png}`,vv.limits,{opacity:.7,interactive:false,pane:"relleu"}).addTo(gSol)}
+  const id=conca100(), r=id==null?null:solRes.conques["c"+String(id).padStart(3,"0")];
+  const t=x=>x?"ABCD".split("").map((g,k)=>`${g} ${Math.round(x[k])} %`).join(", "):"sense dades";
+  solInfo.textContent=(r?`Conca ${id}: ${t(r[v])}. `:"")+`Font: ${vv.font}.`;
+}
+let av=new Set(), am=new Set(), cami=[];
+function estil(f){
+  const i=f.properties.id, o=op.value/100, buit=F.senseMapa();
+  const [c,fo]= i===sel?[css("--sel"),Math.max(o,.15)*2]: av.has(i)?[css("--avall"),Math.max(o,.15)*1.6]: am.has(i)?[css("--amunt"),Math.max(o,.15)*1.6]:[css("--conca"),buit?.9:o*.5];
+  // amb les capes de relleu a la vista, la conca triada només es dibuixa amb el contorn (la carena) i les altres
+  // s'aclareixen en apropar-se, perquè no tapin les rieretes ni les zones baixes
+  // Vistes: «drenatge» = emplenat (amunt i avall); «relleu» = la triada només amb el contorn i la resta més clara en
+  // apropar-se; «contorns» = cap emplenat, amunt i avall amb el contorn de color
+  if(vista==="contorns"){
+    const cc=i===sel?css("--sel"):av.has(i)?css("--avall"):am.has(i)?css("--amunt"):css("--conca-b");
+    return {color:cc,weight:i===sel?3:(av.has(i)||am.has(i))?2:.6,fillOpacity:0};
+  }
+  const rel=vista==="relleu"&&relConca!=null&&(kRier.checked||kZb.checked||kSot.checked||kCob.checked||kPas.checked), f2=rel&&mapa.getZoom()>=11?.35:1;
+  if(rel&&i===sel) return {color:css("--sel"),weight:3,fillOpacity:0};
+  return {color:css("--conca-b"),weight:i===sel?2:.6,fillColor:c,fillOpacity:Math.min(fo,1)*f2};
+}
+mapa.on("zoomend",()=>pinta());
+let vista="relleu";
+try{vista=localStorage.getItem("conques_vista")||vista}catch(e){}
+function posaVista(v){vista=v;d3.selectAll(".vista button[data-v]").attr("aria-pressed",function(){return this.dataset.v===v});
+  try{localStorage.setItem("conques_vista",v)}catch(e){} pinta()}
+d3.selectAll(".vista button[data-v]").on("click",function(){posaVista(this.dataset.v)});
+posaVista(vista);
+function pinta(){
+  const d=dades[mida]; if(!d||!capaC) return;
+  av=new Set(); am=new Set(); cami=[];
+  if(sel!=null&&d.byId.has(sel)){
+    let a=d.byId.get(sel).properties.avall; const vist=new Set();
+    while(a!=null&&!vist.has(a)&&d.byId.has(a)){vist.add(a);av.add(a);cami.push(a);a=d.byId.get(a).properties.avall}
+    const pila=[sel]; while(pila.length){const x=pila.pop();(d.fills.get(x)||[]).forEach(c=>{if(!am.has(c)){am.add(c);pila.push(c)}})}
+  }
+  capaC.setStyle(estil);
+  const det=document.getElementById("det");
+  if(sel==null||!d.byId.has(sel)){det.innerHTML=`<p class="hint">Clica qualsevol conca del mapa. Es pinten les que hi porten aigua i el camí que fa l'aigua fins al mar.</p><dl><dt>Conques</dt><dd>${d.fc.features.length}</dd></dl>`;return}
+  const p=d.byId.get(sel).properties;
+  const fi=cami.length?d.byId.get(cami[cami.length-1]).properties:p;
+  const amKm=[...am].reduce((s,i)=>s+d.byId.get(i).properties.km2,0);
+  det.innerHTML=`<div><div class="lbl">Conca ${p.id}</div><div class="big">${fmt(p.km2)} km²</div></div>
+   <dl><dt>Superfície que drena a la sortida</dt><dd>${fmt(p.km2_amunt)} km²</dd>
+   <dt>Conques aigües amunt</dt><dd>${am.size} (${fmt(amKm)} km²)</dd>
+   <dt>Conques aigües avall</dt><dd>${cami.length}</dd>
+   <dt>Sortida</dt><dd>${p.sortida_lat.toFixed(4)}, ${p.sortida_lon.toFixed(4)}</dd>
+   <dt>Final del camí</dt><dd>${fi.sortida_lat.toFixed(3)}, ${fi.sortida_lon.toFixed(3)}</dd></dl>
+   <div><div class="lbl">Camí de l'aigua</div><div class="cami">${[p.id,...cami].join(" → ")} → ${cami.length||p.avall==null?"mar o límit":""}</div></div>
+   <p class="hint">Si el camí acaba lluny de la costa, és que el riu surt de Catalunya o la conca toca el límit del mapa.</p>`;
+}
+function canvia(m){mida=m;sel=null;relleu();cobertes();passos();sols();
+  d3.select("#b25").attr("aria-pressed",m==="25");d3.select("#b100").attr("aria-pressed",m==="100");dibuixa()}
+d3.select("#b25").on("click",()=>canvia("25"));d3.select("#b100").on("click",()=>canvia("100"));
+Promise.all([d3.json("../data/catalunya/conques/web/conques_25.json"),d3.json("../data/catalunya/conques/web/conques_100.json"),d3.json("../data/catalunya/conques/web/rius.json")]).then(([a,b,r])=>{
+  dades["25"]=prepara(a);dades["100"]=prepara(b);rius=r;
+  dibuixa();
+  mapa.fitBounds(capaC.getBounds(),{padding:[10,10]});
+  // conca inicial: la que conté Granollers (punt dins de polígon, raig horitzontal)
+  const gr=a.features.find(f=>dinsF(f,[2.288,41.608]));
+  if(gr) tria(gr.properties.id);
+}).catch(e=>{document.getElementById("det").innerHTML=`<p class="hint">No s'han pogut carregar les conques (${e.message}). Torna a carregar la pàgina.</p>`});
+function anell(r,[x,y]){let c=false;for(let k=0,l=r.length-1;k<r.length;l=k++){const[xi,yi]=r[k],[xj,yj]=r[l];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function polD(p,pt){return anell(p[0],pt)&&!p.slice(1).some(h=>anell(h,pt))}
+function dinsF(f,pt){return f.geometry.type==="Polygon"?polD(f.geometry.coordinates,pt):f.geometry.coordinates.some(p=>polD(p,pt))}
+</script>
+<script src="nav.js"></script>
+</body>
+</html>
