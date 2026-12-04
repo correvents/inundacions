@@ -26,8 +26,8 @@ permissions:
 env:
   ETIQUETA: tanques-cat
   LOTS: 16
-  # en un push a la branca: prova a Blanes i Tordera (lleres oficials) i validació amb OSM a Platja d'Aro
-  MUNICIPIS: ${{ github.event_name == 'push' && '17026,08284' || inputs.municipis }}
+  # en un push a la branca: tot Catalunya (lleres oficials) i validació amb OSM a Platja d'Aro
+  MUNICIPIS: ${{ github.event_name == 'push' && '' || inputs.municipis }}
   OSM: ${{ github.event_name == 'push' && '3.00 41.80 3.09 41.85' || inputs.osm }}
   VALIDA: "17053,17192,17038"
 
