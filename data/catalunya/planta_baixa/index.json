@@ -39,22 +39,22 @@
  },
  "188": {
   "edificis": 21993,
-  "amb_us": 21869,
-  "consulta_parcela": 2841,
-  "estimat_inspire": 19028,
-  "sense_dades": 124,
+  "amb_us": 21870,
+  "consulta_parcela": 6548,
+  "estimat_inspire": 15322,
+  "sense_dades": 123,
   "planta_baixa_per_classe": {
-   "habitatge": 15517,
-   "equipament": 467,
-   "comerç": 846,
-   "oficines": 200,
-   "habitatge o local": 1698,
-   "industrial": 2260,
-   "garatge o magatzem": 148,
-   "agrari": 575,
-   "altres": 22
+   "habitatge": 15309,
+   "equipament": 573,
+   "comerç": 1494,
+   "oficines": 222,
+   "habitatge o local": 489,
+   "industrial": 2333,
+   "garatge o magatzem": 679,
+   "agrari": 562,
+   "altres": 41
   },
-  "habitatges_planta_baixa": 18157
+  "habitatges_planta_baixa": 18790
  },
  "199": {
   "edificis": 1484,
