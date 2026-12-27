@@ -19,7 +19,7 @@ import numpy as np, h5py, requests
 from pyproj import CRS, Transformer
 from shapely.geometry import shape, Point
 from shapely.prepared import prep
-from sb import insereix, llegeix
+from sb import insereix, llegeix_tot
 import pluvios_propers
 
 # Des de l'11/11/2026 OPERA publica el directe al bucket de reserva d'ECMWF (problema del proveïdor cloudferro).
@@ -53,6 +53,7 @@ def durades(ts, defecte=5):
 
 
 def punts(geom):
+    """Punts d'una reixa de PAS graus dins del polígon (on es mostreja el radar)."""
     w, s, e, n = geom.bounds
     g = prep(geom)
     lon, lat = np.meshgrid(np.arange(w, e, PAS) + PAS / 2, np.arange(s, n, PAS) + PAS / 2)
@@ -149,7 +150,8 @@ def main():
         for t, k in claus(S3_24H, ini, fi).items():
             if t not in disponibles:
                 disponibles[t] = k; origen[t] = S3_24H
-    fets = {r["temps"][:16] for r in llegeix("pluja_conca", {"select": "temps", "conca": f"eq.{cfg['conca']}", "font": "eq.radar",
+    # paginat: amb --des/--fins de més d'un dia hi ha més de 1.000 files i abans es tornaven a processar compostos ja desats
+    fets = {r["temps"][:16] for r in llegeix_tot("pluja_conca", {"select": "temps", "conca": f"eq.{cfg['conca']}", "font": "eq.radar",
                                                                "temps": f"gt.{ini.isoformat()}",
                                                                "and": f"(temps.lte.{fi.isoformat()})"})}
     pendents = {t: k for t, k in disponibles.items() if t.strftime("%Y-%m-%dT%H:%M") not in fets}

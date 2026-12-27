@@ -1,3 +1,7 @@
+"""Delimitació de la conca pilot (Ridaura) a partir del MDT retallat (pysheds): conca a la desembocadura i a l'aforador
+i xarxa de drenatge, a data/ridaura/conca.geojson. Script inicial del pilot (no el crida cap workflow).
+
+Ús:  python3 scripts/delimita_conca.py <directori amb dem/crop.tif> <sortida.geojson>  (primer, retalla_mde.py)"""
 import sys, json, numpy as np
 np.in1d = np.isin
 from pysheds.grid import Grid

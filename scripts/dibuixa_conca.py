@@ -1,3 +1,6 @@
+"""Dibuixa la conca i la xarxa de drenatge d'un GeoJSON (sortida de delimita_conca.py) en un PNG. Script inicial del pilot.
+
+Ús:  python3 scripts/dibuixa_conca.py data/ridaura/conca.geojson"""
 import json, sys, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 from shapely.geometry import shape
 fc=json.load(open(sys.argv[1]))

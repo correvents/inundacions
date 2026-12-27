@@ -36,6 +36,13 @@ def periode_retorn(q, qt):
     return 501.0
 
 
+def retarda(serie, passos):
+    """La sèrie endarrerida `passos` passos (al principi, zeros), amb la mateixa longitud."""
+    if passos <= 0:
+        return np.asarray(serie, float).copy()
+    return np.concatenate([np.zeros(passos), serie[: max(len(serie) - passos, 0)]])[: len(serie)]
+
+
 def cabal_racional(pluja, area_km2, p0, tc_min):
     """Cabal (m³/s): pluja neta SCS amb llindar p0, mitjana mòbil en el temps de concentració."""
     p = np.cumsum(pluja)
@@ -100,7 +107,7 @@ def main():
         else:
             frac = min(max((g.centroid.x - LON_AFORADOR) / (LON_MAR - LON_AFORADOR), 0), 1)
             r = int(round(frac * a.retard / DT))
-            serie, motor = np.concatenate([np.zeros(r), t_af[: len(t_af) - r]]), "ridaura"
+            serie, motor = retarda(t_af, r), "ridaura"
             retards.append(r)
         dins = np.flatnonzero(serie >= T)
         elements.append({"motor": motor, "ini": int(dins[0]) if len(dins) else None, "fi": int(dins[-1]) if len(dins) else None})
@@ -111,7 +118,7 @@ def main():
            "q_aforador_obs": r1(q_af), "T_aforador": r1(t_af), "q_desembocadura_est": r1(q_mar), "T_desembocadura": r1(t_mar),
            "q_fenals_est": r1(q_fen), "T_fenals": r1(t_fen), "elements": elements,
            # la zona del Ridaura es dibuixa amb el retard mitjà dels elements que hi ha
-           "T_ridaura_zona": r1(np.concatenate([np.zeros(int(np.median(retards))), t_af[: len(t_af) - int(np.median(retards))]])),
+           "T_ridaura_zona": r1(retarda(t_af, int(np.median(retards)) if retards else 0)),
            "hipotesis": {"retard_aforador_mar_min": a.retard, "p0_fenals_mm": a.p0_fenals, "tc_fenals_min": a.tc_fenals,
                          "cabals_T_fenals": FENALS}}
     dest = d / "episodis"; dest.mkdir(parents=True, exist_ok=True)

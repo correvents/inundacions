@@ -72,6 +72,7 @@ def corre(pluja_h, et0_h, smax, d0):
 
 
 def et0_hores(index, et0c):
+    """ET0 horària (mm/h) per a cada hora de l'índex, a partir de la climatologia diària."""
     return et0c[np.minimum(index.dayofyear.values, 366) - 1] / 24.0
 
 
@@ -98,6 +99,7 @@ def ia(t0, pluja_h, par):
 
 
 def parametres(conca):
+    """Paràmetres desats a config/<conca>_humitat.json, o None si la conca no en té (aleshores Ia fixa)."""
     f = Path("config") / f"{conca}_humitat.json"
     return json.loads(f.read_text()) if f.exists() else None
 

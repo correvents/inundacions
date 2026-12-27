@@ -1,3 +1,5 @@
 dem/
 __pycache__/
 *.tif
+.pytest_cache/
+.ruff_cache/

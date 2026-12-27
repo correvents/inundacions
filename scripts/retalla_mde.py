@@ -1,3 +1,7 @@
+"""Uneix i retalla les fulles E002/E003 del MDT al voltant de la Ridaura (dem/crop.tif). Script inicial del pilot;
+per a altres conques es fa servir mdt_cat.py (MDT 5 m de tot Catalunya, Release mdt5-cat).
+
+Ús:  python3 scripts/retalla_mde.py <directori amb E002.tif i E003.tif>"""
 import rasterio, numpy as np, sys
 from rasterio.merge import merge
 d=sys.argv[1]

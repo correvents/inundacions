@@ -280,7 +280,6 @@ def tot(a):
 
     pse = json.loads((SORT / "aca_pse.json").read_text())["pse"] if (SORT / "aca_pse.json").exists() else []
     pse_pt = [Point(r["utm"]) for r in pse]
-    arbre_p = STRtree(pse_pt) if pse_pt else None
     gp = []
     if (SORT / "gencat_ponts.json").exists():
         gp = [r for r in json.loads((SORT / "gencat_ponts.json").read_text())["ponts"] if r["sobre_aigua"]]
@@ -292,7 +291,6 @@ def tot(a):
                 s = seccio_osm(et)
                 if s:
                     cul.append((wid, s, LineString([utm(xy[k], xy[k + 1]) for k in range(0, len(xy), 2)])))
-    arbre_c = STRtree([c[2] for c in cul]) if cul else None
     print(f"ACA PSE: {len(pse)}  ·  Catàleg Generalitat sobre aigua: {len(gp)}  ·  OSM culverts amb mida: {len(cul)}")
 
     # tots els passos (punts) de Catalunya

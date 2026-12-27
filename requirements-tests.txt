@@ -1,0 +1,13 @@
+# Dependències per executar els tests (tests/) i el lint al CI (.github/workflows/tests.yml).
+numpy
+scipy
+pandas
+requests
+h5py
+pyproj
+shapely
+rasterio
+numba
+pillow
+pytest
+ruff
